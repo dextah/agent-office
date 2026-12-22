@@ -20,7 +20,7 @@ async function pullOf(floor: Floor, n: number, repo?: string): Promise<{ number:
   let pr: { url: string; state: string } | undefined = listed;
   if (!pr) {
     try {
-      pr = JSON.parse(await gh(['pr', 'view', String(n), '--json', 'url,state'], floor.dir)) as { url: string; state: string };
+      pr = JSON.parse(await gh(['pr', 'view', String(n), '--json', 'url,state'], floor.dir, undefined, floor.readAs()?.env)) as { url: string; state: string };
     } catch (err) {
       return `No pull request #${n} here: ${(err as Error).message}`;
     }
@@ -150,7 +150,7 @@ export async function officeWorkers(ctx: Ctx, req: http.IncomingMessage, res: ht
   const provider = ask.provider ?? (ask.model || ask.effort ? floor.workers.officeDefault.provider : undefined);
   const worktree = ask.worktree ?? !!floor.project.branch;
   // Its worktree starts from what's on GitHub now, like one hired from a desk.
-  if (worktree) await floor.workers.fetchBase();
+  if (worktree) await floor.workers.fetchBase(floor.readAs()?.env);
   if (!ctx.floors.has(floor.id)) return send(res, 410, { error: 'This floor closed' });
   // It runs as whoever the asking worker runs as.
   const owner = floor.workers.ownerOf(me.id);

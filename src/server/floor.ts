@@ -225,6 +225,8 @@ export class Floor {
         this.sendLandedHome();
         ctx.pullsChanged(this);
       },
+      undefined,
+      () => this.readAs(),
     );
     // The 📋 task queue seats workers by itself: it watches the workers and links PRs from GitHub.
     this.queue = new TaskQueue(dataDir, this.workers, !!this.project.branch, {
@@ -380,6 +382,15 @@ export class Floor {
       if (note) this.ctx.toast(this, note);
       if (error) this.ctx.toast(this, error, 'warn');
     });
+  }
+
+  /**
+   * Whose GitHub sign-in this floor is read and fetched with: whoever added it, while they're signed
+   * in; else the office's own.
+   */
+  readAs(): GhAs | undefined {
+    const as = this.ctx.ghAs(this.def.owner);
+    return typeof as === 'string' ? undefined : as;
   }
 
   /** Someone just walked in: boards that haven't been looked at in a while get fetched again. */

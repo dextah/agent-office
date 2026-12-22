@@ -45,7 +45,7 @@ export function gates(ctx: Ctx): Gates {
    */
   const withFreshBase = (c: Client, floor: Floor | Floor[], go: () => void) => {
     const all = Array.isArray(floor) ? floor : [floor];
-    const fetching = all.map((f) => f.workers.fetchBase()).filter((p) => p !== undefined);
+    const fetching = all.map((f) => f.workers.fetchBase(f.readAs()?.env)).filter((p) => p !== undefined);
     if (!fetching.length) return go();
     void Promise.all(fetching).then(() => {
       if (c.out || c.ws.readyState !== WebSocket.OPEN || all.some((f) => ctx.floors.get(f.id) !== f)) return;

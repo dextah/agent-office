@@ -205,8 +205,8 @@ export class WorkerManager {
    * Fetches the branch the project is on, so a worktree made next starts from what's on GitHub now
    * (see Worktrees.fetch). Undefined when there's nothing to wait for.
    */
-  fetchBase(): Promise<void> | undefined {
-    return this.trees.fetch();
+  fetchBase(as?: Record<string, string>): Promise<void> | undefined {
+    return this.trees.fetch(as);
   }
 
   deskOccupied(deskId: string): boolean {

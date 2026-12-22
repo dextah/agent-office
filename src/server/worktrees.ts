@@ -75,15 +75,16 @@ export class Worktrees {
    * Brings origin's copy of the branch the project is on up to date, so the next worktree starts from
    * what's really there (a pull request merged since, say) rather than from a checkout nobody pulled.
    * Resolves either way: offline, or with no origin, worktrees start from what's here. Undefined when
-   * there's nothing to wait for (a fetch this recent, or no branch to fetch).
+   * there's nothing to wait for (a fetch this recent, or no branch to fetch). `as` is the
+   * environment of the sign-in it runs on, when that isn't the office's own.
    */
-  fetch(): Promise<void> | undefined {
+  fetch(as?: Record<string, string>): Promise<void> | undefined {
     if (this.fetching) return this.fetching;
     if (Date.now() - this.fetchedAt < FETCH_FRESH_MS) return undefined;
     const from = this.currentBranch();
     if (!from || !this.hasOrigin()) return undefined;
     // Never stop to ask for a password: there's nobody at the office's terminal to type it.
-    const env = { ...process.env, GIT_TERMINAL_PROMPT: '0' };
+    const env = { ...(as ?? process.env), GIT_TERMINAL_PROMPT: '0' };
     this.fetching = execFileP('git', ['fetch', '--quiet', '--no-tags', 'origin', from], { cwd: this.dir, env, timeout: FETCH_TIMEOUT_MS })
       .then(
         () => (this.fetchError = undefined),

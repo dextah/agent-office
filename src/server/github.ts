@@ -180,7 +180,14 @@ export class GitHub {
     private onIssues: (s: GhState<GhIssue>) => void,
     private onPulls: (s: GhState<GhPull>) => void,
     private runGh: GhRunner = gh,
+    /** Whose sign-in reads the repository (whoever added the floor); undefined is the office's own. */
+    private readAs: () => GhAs | undefined = () => undefined,
   ) {}
+
+  /** Runs gh to read something, as whoever added the floor. */
+  private read(args: string[], timeout?: number): Promise<string> {
+    return this.runGh(args, this.dir, timeout, this.readAs()?.env);
+  }
 
   start() {
     void this.refresh();
@@ -197,7 +204,7 @@ export class GitHub {
 
   /** The repository's full name and how it lets PRs merge. Asked once (again after a failure). */
   repoInfo(): Promise<GhRepoInfo> {
-    this.repo ??= this.runGh(['repo', 'view', '--json', 'nameWithOwner,squashMergeAllowed,mergeCommitAllowed,rebaseMergeAllowed'], this.dir).then((out) => {
+    this.repo ??= this.read(['repo', 'view', '--json', 'nameWithOwner,squashMergeAllowed,mergeCommitAllowed,rebaseMergeAllowed']).then((out) => {
       const r = JSON.parse(out);
       const methods = (['squash', 'merge', 'rebase'] as const).filter((m) => r[{ squash: 'squashMergeAllowed', merge: 'mergeCommitAllowed', rebase: 'rebaseMergeAllowed' }[m]]);
       return { nameWithOwner: String(r.nameWithOwner), methods: methods.length ? methods : ['squash', 'merge', 'rebase'] };
@@ -221,8 +228,8 @@ export class GitHub {
     const fields = 'number,body,state,isDraft,reviewDecision,headRefName,baseRefName,mergeable,mergeStateStatus,commits,comments,reviews,statusCheckRollup';
     const jq = '.[] | {id, in_reply_to_id, path, line, side, body, user: .user.login, created_at, html_url}';
     const [view, lines, repo, viewer] = await Promise.all([
-      this.runGh(['pr', 'view', String(n), '--json', fields], this.dir),
-      this.runGh(['api', `repos/{owner}/{repo}/pulls/${n}/comments?per_page=100`, '--paginate', '--jq', jq], this.dir),
+      this.read(['pr', 'view', String(n), '--json', fields]),
+      this.read(['api', `repos/{owner}/{repo}/pulls/${n}/comments?per_page=100`, '--paginate', '--jq', jq]),
       this.repoInfo(),
       me ?? this.viewer(),
     ]);
@@ -265,11 +272,11 @@ export class GitHub {
 
   /** The PR's unified diff, as `git diff` prints it. */
   pullDiff(n: number): Promise<string> {
-    return this.runGh(['pr', 'diff', String(n), '--color', 'never'], this.dir, 60_000);
+    return this.read(['pr', 'diff', String(n), '--color', 'never'], 60_000);
   }
 
   async issueDetail(n: number, me?: string): Promise<GhIssueDetail> {
-    const [view, viewer] = await Promise.all([this.runGh(['issue', 'view', String(n), '--json', 'number,state,body,comments'], this.dir), me ?? this.viewer()]);
+    const [view, viewer] = await Promise.all([this.read(['issue', 'view', String(n), '--json', 'number,state,body,comments']), me ?? this.viewer()]);
     const i = JSON.parse(view);
     return { number: i.number, state: i.state, body: String(i.body ?? ''), comments: commentsOf(i.comments), viewer };
   }
@@ -457,8 +464,8 @@ export class GitHub {
       // Open and closed separately, so old open issues are never crowded out by recent closed ones.
       const fields = 'number,title,state,url,author,labels,assignees,createdAt,updatedAt,body,comments';
       const [open, closed] = await Promise.all([
-        this.runGh(['issue', 'list', '--state', 'open', '--limit', '300', '--json', fields], this.dir),
-        this.runGh(['issue', 'list', '--state', 'closed', '--limit', '40', '--json', fields], this.dir),
+        this.read(['issue', 'list', '--state', 'open', '--limit', '300', '--json', fields]),
+        this.read(['issue', 'list', '--state', 'closed', '--limit', '40', '--json', fields]),
       ]);
       const fetched: GhIssue[] = [...JSON.parse(open), ...JSON.parse(closed)].map((i: any) => ({
         number: i.number,
@@ -528,7 +535,7 @@ export class GitHub {
     let fields = [...PULL_LIST_FIELDS];
     for (;;) {
       try {
-        const out = await this.runGh(['pr', 'list', '--state', state, '--limit', String(limit), '--json', fields.join(',')], this.dir);
+        const out = await this.read(['pr', 'list', '--state', state, '--limit', String(limit), '--json', fields.join(',')]);
         return JSON.parse(out);
       } catch (err) {
         const field = unsupportedJsonField((err as Error).message);
