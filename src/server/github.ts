@@ -20,6 +20,9 @@ export function friendlyGhError(raw: string): string {
   return lines.slice(-2).join(' ') || raw;
 }
 
+/** What a sign-in of someone's own that no longer works is told. */
+const SIGN_IN_STOPPED = 'Your GitHub sign-in stopped working — sign in again (☰ → 🔐 Your sign-ins)';
+
 /** Runs gh as the office, or with `env` as someone signed in to their own GitHub (see signins.ts). */
 export function gh(args: string[], cwd: string, timeout = 30_000, env?: Record<string, string>): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -27,7 +30,7 @@ export function gh(args: string[], cwd: string, timeout = 30_000, env?: Record<s
       if (err) {
         const msg = (stderr || err.message || '').trim();
         const signedOut = env && /auth login|not logged in|authentication/i.test(msg);
-        reject(new Error((err as NodeJS.ErrnoException).code === 'ENOENT' ? 'GitHub CLI (gh) is not installed on the server' : signedOut ? 'Your GitHub sign-in stopped working — sign in again (☰ → 🔐 Your sign-ins)' : friendlyGhError(msg)));
+        reject(new Error((err as NodeJS.ErrnoException).code === 'ENOENT' ? 'GitHub CLI (gh) is not installed on the server' : signedOut ? SIGN_IN_STOPPED : friendlyGhError(msg)));
       } else resolve(stdout);
     });
   });
@@ -180,13 +183,21 @@ export class GitHub {
     private onIssues: (s: GhState<GhIssue>) => void,
     private onPulls: (s: GhState<GhPull>) => void,
     private runGh: GhRunner = gh,
-    /** Whose sign-in reads the repository (whoever added the floor); undefined is the office's own. */
-    private readAs: () => GhAs | undefined = () => undefined,
+    /** Whose sign-in reads the repository (whoever added the floor); undefined is the office's own, a string why theirs can't be used. */
+    private readAs: () => GhAs | undefined | string = () => undefined,
   ) {}
 
-  /** Runs gh to read something, as whoever added the floor. */
-  private read(args: string[], timeout?: number): Promise<string> {
-    return this.runGh(args, this.dir, timeout, this.readAs()?.env);
+  /** Runs gh to read something, as whoever added the floor, or as the office when they can't. Everyone here sees what goes wrong, so it says whose sign-in it is. */
+  private async read(args: string[], timeout?: number): Promise<string> {
+    const as = this.readAs();
+    try {
+      return await this.runGh(args, this.dir, timeout, typeof as === 'string' ? undefined : as?.env);
+    } catch (err) {
+      const why = (err as Error).message;
+      if (typeof as === 'string' && !unsupportedJsonField(why)) throw new Error(`${why}. Whoever added this floor isn't signed in to GitHub, so the office's own sign-in was used`);
+      if (why === SIGN_IN_STOPPED) throw new Error('The GitHub sign-in of whoever added this floor stopped working — they need to sign in again (☰ → 🔐 Your sign-ins)');
+      throw err;
+    }
   }
 
   start() {
@@ -353,7 +364,7 @@ export class GitHub {
   /** Every label the repository has, for the label picker. Asked again after a minute (or a failure). */
   repoLabels(): Promise<GhLabel[]> {
     if (!this.labelList || Date.now() - this.labelList.at > LABELS_MS) {
-      const list = this.runGh(['api', 'repos/{owner}/{repo}/labels?per_page=100', '--paginate', '--jq', '.[] | {name, color, description}'], this.dir).then((out) =>
+      const list = this.read(['api', 'repos/{owner}/{repo}/labels?per_page=100', '--paginate', '--jq', '.[] | {name, color, description}']).then((out) =>
         out
           .split('\n')
           .filter((l) => l.trim())
@@ -385,7 +396,7 @@ export class GitHub {
           if (!/label does not exist/i.test((err as Error).message)) throw err;
         }
       }
-      now ??= labels(JSON.parse(await this.runGh(['api', `${path}?per_page=100`, '--jq', jq], this.dir)));
+      now ??= labels(JSON.parse(await this.runGh(['api', `${path}?per_page=100`, '--jq', jq], this.dir, undefined, as?.env)));
     } catch (err) {
       // Some may have changed before it failed.
       void (kind === 'issue' ? this.refreshIssues() : this.refreshPulls());

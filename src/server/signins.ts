@@ -159,7 +159,7 @@ export class SignIns {
     const s = this.load(id);
     if (this.how(id, s, 'github') === 'office') return undefined;
     if (!s.seen?.github) return this.why('github');
-    return { key: id, env: this.apply(id, this.base(), [], 'github') };
+    return { key: `${id}:${s.seen.github}`, env: this.apply(id, this.base(), [], 'github') };
   }
 
   /** Looks at who `id` is signed in as, now if `force`, else unless it just did. */
@@ -516,8 +516,7 @@ export class SignIns {
   private async lookGithub(id: string) {
     const l = this.get(id);
     if (l.flows.github) return;
-    const s = this.load(id);
-    const how = this.how(id, s, 'github');
+    const how = this.how(id, this.load(id), 'github');
     if (!this.gh) {
       l.github = { status: 'none', error: "The GitHub CLI (gh) isn't installed on the office's machine" };
       return;
@@ -535,7 +534,8 @@ export class SignIns {
       if (how !== 'office') this.writeGitConfig(id, { name: user.name?.trim() || user.login, email: `${user.id}+${user.login}@users.noreply.github.com` });
     } else {
       const signedOut = /auth login|not logged in|authenticat|401|bad credentials/i.test(r.last);
-      l.github = { status: 'none', error: signedOut || !r.last ? undefined : r.last };
+      const who = signedOut || how === 'office' ? undefined : this.load(id).seen?.github; // GitHub just didn't answer: still them
+      l.github = { status: who ? 'ok' : 'none', who, error: signedOut || !r.last ? undefined : r.last };
     }
     this.remember(id, 'github', how === 'office' ? undefined : l.github.who);
   }

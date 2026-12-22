@@ -4,6 +4,7 @@ import { rm } from 'node:fs/promises';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import type { LostBranch, WorktreeState } from '../shared/protocol.js';
+import type { GhAs } from './signins.js';
 
 export type { WorktreeCleanup, WorktreeState } from '../shared/protocol.js';
 
@@ -45,7 +46,11 @@ export class Worktrees {
   /** The last fetch's error, so the office's log says it once rather than on every hire. */
   private fetchError?: string;
 
-  constructor(private dir: string) {
+  /** `readAs`: whose GitHub sign-in fetches, when that isn't the office's own (see Floor.readAs). */
+  constructor(
+    private dir: string,
+    private readAs?: () => GhAs | undefined,
+  ) {
     this.root = real(dir);
   }
 
@@ -75,16 +80,15 @@ export class Worktrees {
    * Brings origin's copy of the branch the project is on up to date, so the next worktree starts from
    * what's really there (a pull request merged since, say) rather than from a checkout nobody pulled.
    * Resolves either way: offline, or with no origin, worktrees start from what's here. Undefined when
-   * there's nothing to wait for (a fetch this recent, or no branch to fetch). `as` is the
-   * environment of the sign-in it runs on, when that isn't the office's own.
+   * there's nothing to wait for (a fetch this recent, or no branch to fetch).
    */
-  fetch(as?: Record<string, string>): Promise<void> | undefined {
+  fetch(): Promise<void> | undefined {
     if (this.fetching) return this.fetching;
     if (Date.now() - this.fetchedAt < FETCH_FRESH_MS) return undefined;
     const from = this.currentBranch();
     if (!from || !this.hasOrigin()) return undefined;
     // Never stop to ask for a password: there's nobody at the office's terminal to type it.
-    const env = { ...(as ?? process.env), GIT_TERMINAL_PROMPT: '0' };
+    const env = { ...(this.readAs?.()?.env ?? process.env), GIT_TERMINAL_PROMPT: '0' };
     this.fetching = execFileP('git', ['fetch', '--quiet', '--no-tags', 'origin', from], { cwd: this.dir, env, timeout: FETCH_TIMEOUT_MS })
       .then(
         () => (this.fetchError = undefined),

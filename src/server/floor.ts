@@ -205,7 +205,7 @@ export class Floor {
       ctx.capacity,
       ctx.prompts,
       ctx.runAs,
-      { dshProfile: ctx.dshProfile, codexArgs: ctx.codexArgs },
+      { dshProfile: ctx.dshProfile, codexArgs: ctx.codexArgs, readAs: () => this.readAs() },
     );
     this.workers.wing = () => this.plan.wing;
 
@@ -226,7 +226,7 @@ export class Floor {
         ctx.pullsChanged(this);
       },
       undefined,
-      () => this.readAs(),
+      () => ctx.ghAs(this.def.owner),
     );
     // The 📋 task queue seats workers by itself: it watches the workers and links PRs from GitHub.
     this.queue = new TaskQueue(dataDir, this.workers, !!this.project.branch, {

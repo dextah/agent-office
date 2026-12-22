@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { Building, type FloorDef } from '../src/server/building.js';
 import { GitHub } from '../src/server/github.js';
-import type { GhAs } from '../src/server/signins.js';
+import { SignIns, type GhAs } from '../src/server/signins.js';
 import { Worktrees } from '../src/server/worktrees.js';
 
 // A stand-in for gh, signed in as $GH_WHO (nobody: the office): it only sees that person's repositories.
@@ -119,6 +119,72 @@ test('a floor is fetched with its owner’s git sign-in', async (t) => {
   const config = path.join(dataDir, 'gitconfig');
   writeFileSync(config, `[url "${work}"]\n\tinsteadOf = https://github.invalid/ada/game.git\n`);
 
-  await new Worktrees(checkout).fetch({ ...(process.env as Record<string, string>), GIT_CONFIG_GLOBAL: config });
+  const ada: GhAs = { key: 'ada-account', env: { ...(process.env as Record<string, string>), GIT_CONFIG_GLOBAL: config } };
+  await new Worktrees(checkout, () => ada).fetch();
   assert.equal(git('-C', checkout, 'rev-parse', `origin/${branch}`), git('-C', work, 'rev-parse', 'HEAD'));
+});
+
+test('the label picker reads as the floor’s owner, and labels change as whoever changes them', async (t) => {
+  const { as } = office(t);
+  const calls: (string | undefined)[] = [];
+  const runner = async (args: string[], _cwd: string, _timeout?: number, env?: Record<string, string>) => {
+    calls.push(env?.GH_WHO);
+    if (args.includes('DELETE')) throw new Error('Label does not exist');
+    return args.includes('--paginate') ? '{"name":"bug","color":"ff0000"}' : '[]';
+  };
+  const github = new GitHub('/repo', () => {}, () => {}, runner, () => as('ada'));
+  assert.deepEqual((await github.repoLabels()).map((l) => l.name), ['bug']);
+  assert.deepEqual(calls, ['ada']);
+
+  calls.length = 0;
+  // Taken off already: it asks what's left, as the same person.
+  assert.deepEqual(await github.setLabels('issue', 1, [], ['bug'], as('bob')), { labels: [] });
+  assert.deepEqual(calls.slice(0, 2), ['bob', 'bob']);
+});
+
+test('a board that can’t be read says whose sign-in it is, not that it’s yours', async (t) => {
+  const { as, projects } = office(t);
+  let error: string | undefined;
+  const board = (reader: GhAs | string | undefined, says: string) => {
+    mkdirSync(projects, { recursive: true });
+    writeFileSync(path.join(projects, '..', 'bin', 'gh'), `#!/bin/sh\necho "${says}" >&2\nexit 1\n`);
+    return new GitHub(projects, (s) => (error = s.error), () => {}, undefined, () => reader).refreshIssues();
+  };
+  await board(as('ada'), 'To get started with GitHub CLI, please run: gh auth login');
+  assert.match(error ?? '', /^The GitHub sign-in of whoever added this floor stopped working/);
+  await board('Sign in to GitHub first', 'Could not resolve to a Repository');
+  assert.match(error ?? '', /can't find this repository.*Whoever added this floor isn't signed in to GitHub/);
+  await board(undefined, 'Could not resolve to a Repository');
+  assert.doesNotMatch(error ?? '', /added this floor/, 'the office’s own floor');
+});
+
+test('GitHub not answering doesn’t sign anyone out; a sign-in that stopped working does', async (t) => {
+  const { dataDir } = office(t);
+  const id = 'aaaaaaaaaaaaaaaa';
+  const gh = path.join(dataDir, '..', 'bin', 'gh');
+  const answers = (sh: string) => writeFileSync(gh, `#!/bin/sh\n${sh}\n`);
+  const signins = new SignIns(dataDir, null, gh, () => ({ ...(process.env as Record<string, string>) }), () => false, () => {});
+  const key = () => {
+    const as = signins.ghAs(id);
+    return typeof as === 'object' ? as.key : as;
+  };
+
+  answers(`echo '{"login":"ada","id":1,"name":"Ada"}'`);
+  await signins.look(id, true);
+  const ada = key();
+  assert.match(String(ada), new RegExp(`^${id}:`));
+
+  answers('echo "error connecting to api.github.com" >&2; exit 1');
+  await signins.look(id, true);
+  assert.equal(key(), ada, 'still hers');
+  assert.deepEqual([signins.state(id).github.status, signins.state(id).github.who], ['ok', '@ada']);
+
+  answers(`echo '{"login":"grace","id":2,"name":"Grace"}'`);
+  await signins.look(id, true);
+  assert.notEqual(key(), ada, 'another GitHub account gets a repository list of its own');
+
+  answers('echo "gh: Bad credentials (HTTP 401)" >&2; exit 1');
+  await signins.look(id, true);
+  assert.match(String(key()), /^Sign in to GitHub first/);
+  assert.equal(signins.state(id).github.status, 'none');
 });
