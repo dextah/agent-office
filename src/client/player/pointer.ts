@@ -16,6 +16,11 @@ const DRAG_LOOK_SPEED = 0.005;
 const SETTLE_REST = 100;
 const SETTLE_MAX = 150;
 const CENTER = new THREE.Vector2(0, 0);
+/** More than this many pixels in one move is the browser's mistake, not a hand (Chrome on Windows does it now and then). */
+const SPIKE_PX = 200;
+
+/** Whether a move is one of those: followed, it throws the view at the floor or the ceiling. */
+export const isMovementSpike = (dx: number, dy: number): boolean => Math.abs(dx) > SPIKE_PX || Math.abs(dy) > SPIKE_PX;
 
 /** Where you look and what steers it: the PlayerController is built on this (see index.ts). */
 export abstract class PlayerInput {
@@ -127,9 +132,8 @@ export abstract class PlayerInput {
           if (rested < SETTLE_REST && now < this.settleUntil) return;
           this.settleUntil = 0;
         }
-        // Some platforms report a bogus huge jump right after locking.
-        const clamp = (v: number) => THREE.MathUtils.clamp(v, -250, 250);
-        this.look(clamp(e.movementX) * LOOK_SPEED, clamp(e.movementY) * LOOK_SPEED);
+        if (isMovementSpike(e.movementX, e.movementY)) return;
+        this.look(e.movementX * LOOK_SPEED, e.movementY * LOOK_SPEED);
         return;
       }
       if (!this.drag) return;

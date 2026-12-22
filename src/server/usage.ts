@@ -59,6 +59,7 @@ export function priceOf(model: string): [number, number, number] {
 }
 
 const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : 0);
+const notNegative = (u: Usage): Usage => ({ ...u, input: num(u.input), output: num(u.output), cacheWrite: num(u.cacheWrite), cacheRead: num(u.cacheRead), cost: num(u.cost), calls: num(u.calls) });
 
 /** One assistant message's tokens, priced. */
 export function usageOfMessage(model: string, u: any): Usage {
@@ -315,8 +316,10 @@ export class Ledger {
   add(delta: Usage) {
     if (isZero(delta)) return;
     const day = localDay();
-    this.total = addUsage(this.total, delta);
-    this.days[day] = addUsage(this.days[day] ?? zeroUsage(), delta);
+    // A session's own final figure can be below what was estimated, some of it on an earlier day: that
+    // lowers the total, but never takes a day below zero, which would let it spend past the budget.
+    this.total = notNegative(addUsage(this.total, delta));
+    this.days[day] = notNegative(addUsage(this.days[day] ?? zeroUsage(), delta));
     for (const d of Object.keys(this.days).sort().slice(0, -KEEP_DAYS)) delete this.days[d];
     this.save();
     this.emit();

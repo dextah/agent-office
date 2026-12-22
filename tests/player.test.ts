@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { PlayerController } from '../src/client/player/index.js';
 import { Effects } from '../src/client/player/effects.js';
+import { isMovementSpike } from '../src/client/player/pointer.js';
 import type { Collider } from '../src/client/world/types.js';
 import { BALCONY, FLOOR, LOFT, SEATING_BY_ID, SLAB, STAIRS, seatAt, seatPlace } from '../src/shared/layout.js';
 
@@ -247,4 +248,9 @@ test('a buzz on you walks you further and jumps you higher', (t) => {
     }
   }
   assert.ok(highest[1] > highest[0] * 1.4, `jumped ${highest[1]} against ${highest[0]}`);
+});
+
+test("a move too big for a hand is the browser's mistake, and doesn't turn the view", () => {
+  for (const [dx, dy] of [[10, -15], [200, 0], [0, -200]]) assert.equal(isMovementSpike(dx, dy), false);
+  for (const [dx, dy] of [[201, 0], [0, -500], [-900, 3]]) assert.equal(isMovementSpike(dx, dy), true);
 });
