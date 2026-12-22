@@ -406,7 +406,7 @@ export function openElevator(opts: ElevatorOptions): void {
   const signedIn = () => {
     const now = githubNow();
     if (now && now !== github && showAdd) needRepos();
-    github = now ?? github;
+    github = now;
     renderAdd();
   };
   const unsubs = [store.on('signins', signedIn), store.on('floors', () => (checkAdding(), renderFloors(), renderAdd())), store.on('repos', renderAdd), store.on('projectsDir', () => (editDir(false), renderAdd())), store.on('floor', renderFloors), store.on('peers', renderFloors), store.on('me', () => (renderFloors(), renderAdd()))];

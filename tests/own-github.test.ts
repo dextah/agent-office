@@ -163,7 +163,8 @@ test('GitHub not answering doesn’t sign anyone out; a sign-in that stopped wor
   const id = 'aaaaaaaaaaaaaaaa';
   const gh = path.join(dataDir, '..', 'bin', 'gh');
   const answers = (sh: string) => writeFileSync(gh, `#!/bin/sh\n${sh}\n`);
-  const signins = new SignIns(dataDir, null, gh, () => ({ ...(process.env as Record<string, string>) }), () => false, () => {});
+  let role: 'member' | undefined = 'member';
+  const signins = new SignIns(dataDir, null, gh, () => ({ ...(process.env as Record<string, string>) }), () => role, () => {});
   const key = () => {
     const as = signins.ghAs(id);
     return typeof as === 'object' ? as.key : as;
@@ -182,6 +183,11 @@ test('GitHub not answering doesn’t sign anyone out; a sign-in that stopped wor
   answers(`echo '{"login":"grace","id":2,"name":"Grace"}'`);
   await signins.look(id, true);
   assert.notEqual(key(), ada, 'another GitHub account gets a repository list of its own');
+
+  role = undefined;
+  assert.match(String(key()), /^Sign in to GitHub first/, 'revoked from the terminal: not used any more, though still on disk');
+  assert.equal(signins.claudeReady(id), false);
+  role = 'member';
 
   answers('echo "gh: Bad credentials (HTTP 401)" >&2; exit 1');
   await signins.look(id, true);

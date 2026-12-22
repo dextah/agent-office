@@ -37,8 +37,8 @@ function fixture(t: { after(fn: () => void): void }) {
   return {
     root,
     typed: () => (existsSync(log) ? readFileSync(log, 'utf8') : ''),
-    manager() {
-      const m = new WorkerManager(root, data, process.execPath, [script], { url: 'http://127.0.0.1:1', token: '' }, events, new Ledger(data, { pauseHiring: false }, () => {}, () => {}));
+    manager(update: WorkerEvents['update'] = () => {}) {
+      const m = new WorkerManager(root, data, process.execPath, [script], { url: 'http://127.0.0.1:1', token: '' }, { ...events, update }, new Ledger(data, { pauseHiring: false }, () => {}, () => {}));
       made.push(m);
       return m;
     },
@@ -131,4 +131,14 @@ test('an office that stopped mid-checkout: the next one finishes it first, then 
   assert.equal(readFileSync(path.join(abs, 'a.txt'), 'utf8'), 'a');
   assert.equal(git(abs, 'status', '--porcelain'), '', 'every file is back, nothing staged for deletion');
   await waitFor(() => processOf(after, info.id), Boolean);
+});
+
+test('everyone sees a new hire at its desk while its files are still being checked out', async (t) => {
+  const f = fixture(t);
+  const seen: string[] = [];
+  const w = f.manager((info) => seen.push(info.id));
+  const hired = hire(w);
+  assert.ok(seen.includes(hired.id), 'sent out with the hire, not once the checkout is done');
+  assert.equal(processOf(w, hired.id), undefined, 'though it has not started yet');
+  await waitFor(() => processOf(w, hired.id), (p) => !!p);
 });

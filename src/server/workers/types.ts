@@ -43,6 +43,8 @@ export interface OpenedPr {
  * (see signins.ts). Workers hired without an account run as the office, as they always have.
  */
 export interface RunAs {
+  /** The account was revoked: nothing runs as it any more. */
+  gone(owner: string): boolean;
   /** Whether the account has a Claude sign-in its workers can start on. */
   claudeReady(owner: string): boolean;
   /** What to tell the account when it hasn't. */

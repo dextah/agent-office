@@ -55,7 +55,7 @@ export function createServices(ctx: Ctx): BuildingServices {
     claudeBin,
     resolveCommand('gh'),
     childEnv,
-    (id) => accounts.get(id)?.role === 'admin',
+    (id) => accounts.get(id)?.role,
     (id) => {
       for (const c of clients.values()) if (c.accountId === id && !c.out) ctx.sendTo(c, { t: 'signins', state: signins.state(id) });
     },

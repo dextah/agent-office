@@ -244,6 +244,7 @@ export class WorkerManager {
     const paused = kind === 'agent' && this.ledger.hiringPaused;
     if (paused) return paused;
     const signIn = providerAdapter(selectedProvider)?.signIn;
+    if (owner && this.runAs?.gone(owner)) return "The account this would run as isn't in the office any more";
     if (owner && signIn && this.runAs && !this.runAs.claudeReady(owner)) return this.runAs.why(signIn);
     const full = this.capacity?.full();
     if (full) return full;
@@ -640,7 +641,7 @@ export class WorkerManager {
       this.emitUpdate(w);
       return;
     }
-    if (this.worktrees.deferUntilCheckedOut(w, () => this.launch(w, prompt, resumeSessionId), (why) => this.startFailed(w, why))) return; // its files aren't all there yet
+    if (this.worktrees.deferUntilCheckedOut(w, () => this.launch(w, prompt, resumeSessionId), (why) => this.startFailed(w, why))) return this.emitUpdate(w); // its files aren't all there yet: at its desk, starting
     // The new terminal starts with what the last one showed (on a resume), or with what was saved
     // when the office last stopped, so earlier output is still there to scroll back to and search.
     const restarted = !w.term;
@@ -687,7 +688,7 @@ export class WorkerManager {
     // find that checkout (and switch its branch, say) instead of saying it's no repository.
     if (info.repos?.length) env.GIT_CEILING_DIRECTORIES = [path.dirname(cwd), env.GIT_CEILING_DIRECTORIES].filter(Boolean).join(path.delimiter);
     if (w.owner && this.runAs) {
-      if (adapter?.signIn && !this.runAs.claudeReady(w.owner)) {
+      if (this.runAs.gone(w.owner) || (adapter?.signIn && !this.runAs.claudeReady(w.owner))) {
         this.startFailed(w, `whoever hired ${info.name} (${info.createdBy}) isn't signed in to Claude — they can sign in under ☰ → 🔐 Your sign-ins, then press R here`);
         return;
       }

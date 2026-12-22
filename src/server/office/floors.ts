@@ -119,8 +119,7 @@ export async function openFloors(ctx: Ctx, hookPort: number): Promise<FloorsOpen
     lent: (floor) => [...floors.values()].some((f) => f !== floor && worksIn(f, floor)),
     locksUp: () => !!ctx.maps.plan().sendHome?.keeps,
     runAs: ctx.signins,
-    // An account revoked from the terminal stops counting at once, though its sign-ins are still on disk.
-    ghAs: (owner) => (!owner ? undefined : ctx.accounts.get(owner) ? ctx.signins.ghAs(owner) : "That account isn't in the office any more"),
+    ghAs: (owner) => (owner ? ctx.signins.ghAs(owner) : undefined),
   };
   /** Whether a worker on `from` works in `on`'s project too (see WorkerInfo.repos). */
   const worksIn = (from: Floor, on: Floor) => from.workers.list().some((w) => w.repos?.some((r) => r.floor === on.id));
