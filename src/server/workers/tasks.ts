@@ -1,5 +1,6 @@
 // What each worker is working on (WorkerInfo.task): named from its latest prompts and tool calls,
 // by Claude for the providers the office names tasks for (see TaskNamer and ProviderAdapter.namesTasks).
+import { DESK_BY_ID } from '../../shared/layout.js';
 import { officePrompt } from '../prompts.js';
 import { providerAdapter } from '../providers/index.js';
 import { TaskNamer, fallbackTask } from '../tasks.js';
@@ -35,6 +36,30 @@ export class WorkerTasks {
       ctx.emit(w);
       ctx.persist();
     });
+  }
+
+  /**
+   * What a worker is woken with: `prompt`, after the task it was hired for when it never got that. Its
+   * process died, or couldn't start, before its session did, or (`unstarted`) the office stopped before
+   * it ran at all. Only an agent that says when its session starts can be told apart from one that did
+   * its task: any other would do it over after every restart.
+   */
+  withTask(w: Worker, prompt: string | undefined, unstarted: boolean): string | undefined {
+    const { info } = w;
+    const adapter = providerAdapter(info.provider);
+    if (info.kind !== 'agent' || !info.prompt || info.sessionId || !(unstarted || adapter?.bootHint || adapter?.transport === 'acp')) return prompt;
+    if (!prompt || prompt === info.prompt) return info.prompt;
+    // A board agent is asked one thing at a time: the new request stands on its own.
+    return DESK_BY_ID.get(info.deskId)?.station ? prompt : `${info.prompt}\n\n${prompt}`;
+  }
+
+  /**
+   * What starts the fresh conversation of a worker whose own couldn't be resumed: the message it was
+   * woken with, or its task when it died before doing anything about it. "Carry on" means nothing there.
+   */
+  afresh(w: Worker, prompt: string | undefined): string | undefined {
+    if (prompt && prompt !== CARRY_ON_PROMPT) return prompt;
+    return w.info.usage?.output ? undefined : w.info.prompt;
   }
 
   /** A new message for the worker: show it right away, and have its task (re)named. */

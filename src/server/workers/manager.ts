@@ -312,7 +312,7 @@ export class WorkerManager {
     if (w.pty || w.dsh) return 'Worker is already running';
     if (w.checkout) return `${w.info.name}'s worktree is still being checked out: it starts by itself once it's there, so try again in a moment`;
     if (this.worktrees.checkLost(w, true)) return lostMessage(w.info);
-    if (this.worktrees.neverStarted(w)) prompt ??= w.info.prompt; // the office stopped during its checkout: it never got its task
+    prompt = this.tasks.withTask(w, prompt, this.worktrees.neverStarted(w));
     clockWork(w.info, 'starting');
     w.info.status = 'starting';
     w.info.exitCode = undefined;
@@ -730,7 +730,7 @@ export class WorkerManager {
       clockWork(info, 'idle');
       info.status = 'idle';
     }
-    this.follow(w, proc, term, resumeSessionId);
+    this.follow(w, proc, term, resumeSessionId, prompt);
     this.emitUpdate(w);
     this.persist();
   }
@@ -783,7 +783,7 @@ export class WorkerManager {
   }
 
   /** Shows a worker's terminal output as it comes, and deals with the process ending. */
-  private follow(w: Worker, proc: Pty, term: HeadlessTerminal, resumeSessionId: string | undefined) {
+  private follow(w: Worker, proc: Pty, term: HeadlessTerminal, resumeSessionId: string | undefined, prompt?: string) {
     const { info } = w;
     const adapter = info.kind === 'agent' ? providerAdapter(info.provider) : undefined;
     w.pty = proc;
@@ -812,7 +812,7 @@ export class WorkerManager {
       // ever starts. Start a fresh one rather than leave the worker asleep.
       if (adapter?.freshIfResumeFails && resumeSessionId && info.status === 'starting' && !this.closing) {
         this.events.toast(`${info.name}'s last conversation couldn't be resumed — starting a fresh one`, 'warn');
-        this.launch(w, undefined, undefined);
+        this.launch(w, this.tasks.afresh(w, prompt), undefined);
         return;
       }
       info.exitCode = exitCode;
