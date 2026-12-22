@@ -220,6 +220,7 @@ export class WorkerManager {
    * other floors' repositories a worker in its own worktree works in too (see makeWorkspace).
    */
   spawn(deskId: string, by: string, prompt?: string, worktree = false, kind: WorkerKind = 'agent', provider?: AgentProvider, model?: string, effort?: AgentEffort, meeting?: { id: string; worktree?: WorkerInfo['worktree'] }, owner?: string, repos: RepoSource[] = [], via?: 'herald', yolo?: boolean): WorkerInfo | string {
+    if (this.closing) return 'This floor is shutting down';
     // Nobody picked (a board agent, say): the office's default worker, model, effort and yolo included.
     if (kind === 'agent' && provider === undefined) ({ provider, model, effort, yolo } = this.officeDefault);
     const selectedProvider = kind === 'agent' ? provider : undefined;
@@ -237,10 +238,8 @@ export class WorkerManager {
     if (repos.length > MAX_REPOS) return `A worker can take on at most ${MAX_REPOS} other repositories`;
     if (kind === 'shell' && provider !== undefined) return 'Shell workers do not have an agent provider';
     if (kind === 'agent' && selectedProvider === 'custom' && this.defaultProvider !== 'custom') return 'Custom is not the configured agent provider';
-    if (kind === 'agent') {
-      const paused = this.ledger.hiringPaused;
-      if (paused) return paused;
-    }
+    const paused = kind === 'agent' && this.ledger.hiringPaused;
+    if (paused) return paused;
     const signIn = providerAdapter(selectedProvider)?.signIn;
     if (owner && signIn && this.runAs && !this.runAs.claudeReady(owner)) return this.runAs.why(signIn);
     const full = this.capacity?.full();
@@ -306,6 +305,7 @@ export class WorkerManager {
 
   /** Starts a worker that isn't running again, carrying on its session, with `prompt` as its next message. */
   resume(id: string, prompt?: string): string | undefined {
+    if (this.closing) return 'This floor is shutting down'; // a rebuild or a wake that was still on its way
     const w = this.workers.get(id);
     if (!w) return 'No such worker';
     if (w.pty || w.dsh) return 'Worker is already running';
