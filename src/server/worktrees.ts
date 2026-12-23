@@ -1,9 +1,10 @@
 import { execFile, execFileSync } from 'node:child_process';
-import { existsSync, readdirSync, realpathSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, realpathSync, statSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import type { LostBranch, WorktreeState } from '../shared/protocol.js';
+import type { GhAs } from './signins.js';
 
 export type { WorktreeCleanup, WorktreeState } from '../shared/protocol.js';
 
@@ -16,6 +17,8 @@ export const BRANCH_PREFIX = 'office/';
 /** A fetch this recent is fresh enough for the next worktree: a burst of hires shares one. */
 const FETCH_FRESH_MS = 15_000;
 const FETCH_TIMEOUT_MS = 15_000;
+/** How long a new worktree's files may take to check out (createStarted): a big repository on a busy disk takes a while. */
+export const CHECKOUT_TIMEOUT_MS = 10 * 60_000;
 /** What the office writes into a worker's workspace (see WorkerInfo.repos), besides the worktrees. */
 export const WORKSPACE_FILES = new Set(['AGENTS.md', 'CLAUDE.md']);
 
@@ -45,7 +48,11 @@ export class Worktrees {
   /** The last fetch's error, so the office's log says it once rather than on every hire. */
   private fetchError?: string;
 
-  constructor(private dir: string) {
+  /** `readAs`: whose GitHub sign-in fetches, when that isn't the office's own (see Floor.readAs). */
+  constructor(
+    private dir: string,
+    private readAs?: () => GhAs | undefined,
+  ) {
     this.root = real(dir);
   }
 
@@ -72,6 +79,46 @@ export class Worktrees {
   }
 
   /**
+   * create(), for a hire, without holding the office up for the checkout. The branch and the worktree are
+   * made at once (git's own bookkeeping: `--no-checkout`, quick), and the files are checked out with an
+   * async git, so the office keeps answering meanwhile; `ready` settles once they're all there.
+   *
+   * create()'s one blocking `git worktree add` checked the whole project out on the office's only thread,
+   * with a 20 s limit: on a busy disk the office answered nothing for up to 20 s per hire, and a checkout
+   * cut off at 20 s failed the hire with git's own "Updating files: …" progress as the error and left the
+   * worktree and its branch behind. Now a checkout that fails takes its worktree and branch with it (both
+   * were made just here), and says why; `--quiet` keeps git's progress out of what it says.
+   */
+  createStarted(slug: string): (Required<Omit<WorktreeRef, 'made'>> & { from?: string; note?: string; ready: Promise<void> }) | string {
+    try {
+      const from = this.currentBranch();
+      const { base, note } = this.startPoint(from);
+      const rel = path.join(WORKTREES_DIR, slug);
+      const branch = `${BRANCH_PREFIX}${slug}`;
+      const abs = path.resolve(this.dir, rel);
+      this.gitSync(['worktree', 'add', '--quiet', '--no-checkout', '-b', branch, abs, base]);
+      const ready = this.checkout(abs).then(
+        () => undefined,
+        async (err: { killed?: boolean }) => {
+          // Its folder already gone: it was sent home meanwhile, and what to keep of it was decided there.
+          const left: string[] = [];
+          if (existsSync(abs)) {
+            await this.git(['worktree', 'remove', '--force', '--force', abs]).catch(() => left.push(`its worktree ${rel}`));
+            await this.git(['worktree', 'prune']).catch(() => undefined);
+            await this.git(['branch', '-D', branch]).catch(() => left.push(`its branch ${branch}`));
+          }
+          // What couldn't be taken out again (a file Windows still holds, say) is said, never left behind unmentioned.
+          const kept = left.length ? `; ${left.join(' and ')} couldn't be removed, so delete ${left.length > 1 ? 'them' : 'it'} by hand` : '';
+          throw new Error(`Could not check out the git worktree: ${checkoutError(err)}${kept}`);
+        },
+      );
+      return { path: rel, branch, base, from, note, ready };
+    } catch (err) {
+      return `Could not create a git worktree: ${gitError(err)}`;
+    }
+  }
+
+  /**
    * Brings origin's copy of the branch the project is on up to date, so the next worktree starts from
    * what's really there (a pull request merged since, say) rather than from a checkout nobody pulled.
    * Resolves either way: offline, or with no origin, worktrees start from what's here. Undefined when
@@ -83,7 +130,7 @@ export class Worktrees {
     const from = this.currentBranch();
     if (!from || !this.hasOrigin()) return undefined;
     // Never stop to ask for a password: there's nobody at the office's terminal to type it.
-    const env = { ...process.env, GIT_TERMINAL_PROMPT: '0' };
+    const env = { ...(this.readAs?.()?.env ?? process.env), GIT_TERMINAL_PROMPT: '0' };
     this.fetching = execFileP('git', ['fetch', '--quiet', '--no-tags', 'origin', from], { cwd: this.dir, env, timeout: FETCH_TIMEOUT_MS })
       .then(
         () => (this.fetchError = undefined),
@@ -346,8 +393,48 @@ export class Worktrees {
     return execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 20_000 }).trim();
   }
 
-  private async git(args: string[], cwd = this.dir): Promise<string> {
-    const { stdout } = await execFileP('git', args, { cwd, encoding: 'utf8', timeout: 60_000, maxBuffer: 16 * 1024 * 1024 });
+  /**
+   * Checks a worktree made with `--no-checkout` out: its index and files, from its HEAD (see createStarted).
+   * With `git checkout`, not `git reset`, so the project's post-checkout hook runs as `git worktree add` runs it.
+   */
+  protected checkout(abs: string): Promise<unknown> {
+    return this.git(['checkout', '--force', '--quiet'], abs, CHECKOUT_TIMEOUT_MS);
+  }
+
+  /**
+   * Whether a worktree's checkout never finished: made `--no-checkout` (createStarted) and its files never
+   * all written, because the office stopped (an update, a crash) or git was killed partway. Until then its
+   * index doesn't exist (git writes it last, through index.lock), and git would take every file as staged
+   * for deletion: a worker started there could commit the whole project away. A plain disk read, no git.
+   */
+  unfinished(abs: string): boolean {
+    const index = worktreeIndex(abs);
+    return index !== undefined && !existsSync(index);
+  }
+
+  /**
+   * Finishes an unfinished checkout (see unfinished), without blocking the office: a stale index.lock from
+   * a git that was killed is cleared first (nothing else runs in a worktree whose worker hasn't started).
+   * Nothing is removed if it fails: the worker just doesn't start, and says why.
+   *
+   * The one other git that could be there is the old office's own checkout, still running after that office
+   * stopped. On Windows it holds the lock open, so clearing it fails and the worker says why (safe). On Linux
+   * the lock goes and the two checkouts overlap; both write the same tree from the same HEAD, and
+   * each takes git's own lock for the index it writes, so the worktree ends the same either way, and if
+   * either git refuses the other's lock, this one fails and the worker says why rather than starting.
+   */
+  finishCheckout(abs: string): Promise<void> {
+    const index = worktreeIndex(abs);
+    return (index ? rm(`${index}.lock`, { force: true }) : Promise.resolve()).then(() => this.checkout(abs)).then(
+      () => undefined,
+      (err) => {
+        throw new Error(`Could not finish checking out the git worktree: ${checkoutError(err)}`);
+      },
+    );
+  }
+
+  private async git(args: string[], cwd = this.dir, timeout = 60_000): Promise<string> {
+    const { stdout } = await execFileP('git', args, { cwd, encoding: 'utf8', timeout, maxBuffer: 16 * 1024 * 1024 });
     return stdout.trim();
   }
 }
@@ -370,10 +457,32 @@ export function describeWork(s: WorktreeState): string {
   return parts.join(', ');
 }
 
-/** The last line git printed, which is the one that says what's wrong. */
+/** Why a checkout failed: a cut-off one says so (git's progress is all its stderr has then). */
+function checkoutError(err: unknown): string {
+  return (err as { killed?: boolean })?.killed ? `the checkout took longer than ${CHECKOUT_TIMEOUT_MS / 60_000} minutes` : gitError(err);
+}
+
+/**
+ * A linked worktree's index file, where git keeps it (its `.git` is a file naming the worktree's own git
+ * folder); undefined for anything else (no folder, the project's own checkout, not git).
+ */
+export function worktreeIndex(abs: string): string | undefined {
+  try {
+    const m = /^gitdir:\s*(.+?)\s*$/m.exec(readFileSync(path.join(abs, '.git'), 'utf8'));
+    return m ? path.join(path.resolve(abs, m[1]), 'index') : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** git's progress, which it writes to stderr too (a checkout of a big project): never the reason something failed. */
+const GIT_PROGRESS = /^(Updating files|Preparing worktree|Checking out files|Counting objects|Enumerating objects|Receiving objects|Resolving deltas|HEAD is now at)\b/;
+
+/** Why git failed, in one line: its `fatal:` or `error:` line, else its last line that isn't progress, else the error's own message. */
 export function gitError(err: unknown): string {
   const e = err as { stderr?: string; message?: string };
-  return String(e.stderr || e.message || err).trim().split('\n').filter(Boolean).pop() ?? 'git failed';
+  const lines = String(e.stderr ?? '').split(/[\r\n]+/).map((l) => l.trim()).filter((l) => l && !GIT_PROGRESS.test(l));
+  return lines.find((l) => /^(fatal|error):/.test(l)) ?? lines.pop() ?? String(e.message || err).trim().split('\n').filter(Boolean).pop() ?? 'git failed';
 }
 
 function real(p: string): string {

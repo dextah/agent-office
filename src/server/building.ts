@@ -6,6 +6,7 @@ import { FLOOR_PALETTES, MAX_FLOORS, normalizeRepo, sameRepo } from '../shared/f
 import type { CloneProgress, ProjectsDirState, RepoChoice } from '../shared/protocol.js';
 import { CloneRun, dropLog, whyCloneFailed, type CloneEnd, type CloneRunOptions } from './clone.js';
 import { gh } from './github.js';
+import type { GhAs } from './signins.js';
 
 /** A floor as floors.json keeps it. */
 export interface FloorDef {
@@ -16,6 +17,8 @@ export interface FloorDef {
   dir: string;
   palette: number;
   addedBy: string;
+  /** The account that added it: its clone, boards and fetches use that account's own GitHub sign-in. */
+  owner?: string;
   addedAt: number;
 }
 
@@ -47,7 +50,6 @@ interface Pending {
 interface SavedClone extends FloorDef {
   pid: number;
   log: string;
-  owner?: string;
   empty?: boolean;
 }
 
@@ -67,8 +69,8 @@ const MAX_REPOS = 1000;
 
 /**
  * The floors of the building, saved in <office>/.agent-office/floors.json: which projects there are,
- * where their checkouts live, and how each floor is painted. New floors are cloned with the office
- * machine's `gh` login into <projects>/<owner>/<repo>; the projects folder can be picked in ⚙️ Settings
+ * where their checkouts live, and how each floor is painted. New floors are cloned with the GitHub
+ * sign-in of whoever adds them (the office machine's `gh` login without an account) into <projects>/<owner>/<repo>; the projects folder can be picked in ⚙️ Settings
  * (kept in projects-folder.json).
  */
 export class Building {
@@ -83,7 +85,8 @@ export class Building {
   private logsDir: string;
   /** Hears when a clone gets further along. */
   private cloneChanged?: () => void;
-  private repoCache?: { at: number; repos: Promise<RepoChoice[]> };
+  /** Everyone's own list, by whose sign-in it was asked with ('': the office's). */
+  private repoCache = new Map<string, { at: number; repos: Promise<RepoChoice[]> }>();
   /** The checkout the office was started in (see ensureLocal), and the repository it's a checkout of. */
   private local?: { dir: string; repo?: string };
   /** The floor that checkout is, while it is one. */
@@ -187,7 +190,7 @@ export class Building {
         dropLog(s.log);
         continue;
       }
-      const def = this.newDef(s.name, repo, s.dir, s.addedBy);
+      const def = this.newDef(s.name, repo, s.dir, s.addedBy, s.owner);
       const pending: Pending = { def, owner: s.owner, empty: !!s.empty };
       const run = CloneRun.adopt(s.pid, s.log, { ...this.opts.clone, changed: () => this.cloneChanged?.() });
       if (!run) {
@@ -278,9 +281,9 @@ export class Building {
    * Clones a repository into the projects folder and adds it as a floor. `started` hears about the
    * floor as soon as the clone begins; resolves to the finished floor, or to why there's none. A
    * checkout that's already where the clone would go is used as it is. `account` (whoever's adding it)
-   * can stop the clone, as admins can.
+   * can stop the clone, as admins can, and it's cloned `as` them (else as the office).
    */
-  async add(input: string, by: string, started: (def: FloorDef) => void, account?: string): Promise<FloorDef | string> {
+  async add(input: string, by: string, started: (def: FloorDef) => void, account?: string, as?: GhAs): Promise<FloorDef | string> {
     const wanted = normalizeRepo(input);
     if (!wanted) return 'Pick a repository, or type it as owner/name';
     if (this.defs.some((d) => sameRepo(d.repo, wanted))) return `${wanted} already has a floor`;
@@ -289,7 +292,7 @@ export class Building {
     // The office's own checkout, taken off before: it moves back in where it is, not into a second clone.
     const home = this.local;
     if (this.localOff && home && sameRepo(home.repo, wanted) && existsSync(home.dir)) {
-      const def = this.newDef(path.basename(home.dir), home.repo, home.dir, by);
+      const def = this.newDef(path.basename(home.dir), home.repo, home.dir, by, account);
       started(def);
       this.defs.push(def);
       this.localId = def.id;
@@ -301,7 +304,7 @@ export class Building {
     let repo: string;
     let empty = false;
     try {
-      const view = JSON.parse(await gh(['repo', 'view', wanted, '--json', 'nameWithOwner,isEmpty'], this.dataDir, 30_000)) as { nameWithOwner?: string; isEmpty?: boolean };
+      const view = JSON.parse(await gh(['repo', 'view', wanted, '--json', 'nameWithOwner,isEmpty'], this.dataDir, 30_000, as?.env)) as { nameWithOwner?: string; isEmpty?: boolean };
       repo = normalizeRepo(view.nameWithOwner) ?? wanted;
       empty = view.isEmpty === true;
     } catch (err) {
@@ -313,12 +316,12 @@ export class Building {
     const [owner, name] = repo.split('/');
     const dest = path.join(this.projectsDir, owner, name);
     if (this.defs.some((d) => path.resolve(d.dir) === dest)) return `${dest} is already a floor`;
-    const def = this.newDef(name, repo, dest, by);
+    const def = this.newDef(name, repo, dest, by, account);
     const pending: Pending = { def, owner: account, empty };
     this.cloning.set(key, pending);
     started(def);
     try {
-      const err = await this.clone(pending);
+      const err = await this.clone(pending, as);
       if (err) return err;
     } finally {
       this.cloning.delete(key);
@@ -330,7 +333,7 @@ export class Building {
   }
 
   /** Clones a floor on its way, or checks that what's already there is its repository. Resolves to an error, if any. */
-  private async clone(p: Pending): Promise<string | undefined> {
+  private async clone(p: Pending, as?: GhAs): Promise<string | undefined> {
     const { dir: dest } = p.def;
     const repo = p.def.repo!;
     const there = checkoutAt(dest, repo, p.empty);
@@ -348,7 +351,7 @@ export class Building {
     } catch (err) {
       return `Couldn't make ${this.logsDir}: ${(err as Error).message}`;
     }
-    const run = await CloneRun.start(repo, dest, path.join(this.logsDir, `${repo.replace('/', '__')}.log`), { ...this.opts.clone, changed: () => this.cloneChanged?.() });
+    const run = await CloneRun.start(repo, dest, path.join(this.logsDir, `${repo.replace('/', '__')}.log`), { ...this.opts.clone, env: as?.env, changed: () => this.cloneChanged?.() });
     if (typeof run === 'string') return run;
     p.run = run;
     this.saveClones();
@@ -368,20 +371,21 @@ export class Building {
     return [...this.cloning.values()].find((p) => p.def.id === id);
   }
 
-  /** Repositories the office's `gh` login can clone, most recently pushed first. */
-  async repos(refresh = false): Promise<RepoChoice[]> {
-    const cached = this.repoCache;
+  /** Repositories `as` (else the office's `gh` login) can clone, most recently pushed first. */
+  async repos(refresh = false, as?: GhAs): Promise<RepoChoice[]> {
+    const key = as?.key ?? '';
+    const cached = this.repoCache.get(key);
     if (cached && !refresh && Date.now() - cached.at < REPOS_TTL_MS) return cached.repos;
-    const repos = listRepos(this.dataDir);
-    this.repoCache = { at: Date.now(), repos };
+    const repos = listRepos(this.dataDir, as);
+    this.repoCache.set(key, { at: Date.now(), repos });
     // A failure is worth asking again next time, not keeping for five minutes.
     repos.catch(() => {
-      if (this.repoCache?.repos === repos) this.repoCache = undefined;
+      if (this.repoCache.get(key)?.repos === repos) this.repoCache.delete(key);
     });
     return repos;
   }
 
-  private newDef(name: string, repo: string | undefined, dir: string, by: string): FloorDef {
+  private newDef(name: string, repo: string | undefined, dir: string, by: string, owner?: string): FloorDef {
     const taken = new Set([...this.defs, ...this.pending()].map((d) => d.id));
     const base = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 32) || 'floor';
     let id = base;
@@ -390,7 +394,7 @@ export class Building {
     const used = new Set([...this.defs, ...this.pending()].map((d) => d.palette));
     const free = FLOOR_PALETTES.findIndex((_, i) => !used.has(i));
     const palette = free >= 0 ? free : (this.defs.length + this.cloning.size) % FLOOR_PALETTES.length;
-    return { id, name, repo, dir, palette, addedBy: by, addedAt: Date.now() };
+    return { id, name, repo, dir, palette, addedBy: by, owner, addedAt: Date.now() };
   }
 
   private load() {
@@ -408,6 +412,7 @@ export class Building {
           dir: s.dir,
           palette: Number.isInteger(s.palette) && (s.palette as number) >= 0 ? (s.palette as number) : 0,
           addedBy: typeof s.addedBy === 'string' ? s.addedBy : '?',
+          owner: typeof s.owner === 'string' ? s.owner : undefined,
           addedAt: typeof s.addedAt === 'number' ? s.addedAt : Date.now(),
         });
       }
@@ -551,7 +556,7 @@ function cloneHere(repo: string, dest: string): Promise<string | undefined> {
   });
 }
 
-async function listRepos(cwd: string): Promise<RepoChoice[]> {
+async function listRepos(cwd: string, as?: GhAs): Promise<RepoChoice[]> {
   const out = await gh(
     [
       'api',
@@ -562,6 +567,7 @@ async function listRepos(cwd: string): Promise<RepoChoice[]> {
     ],
     cwd,
     90_000,
+    as?.env,
   );
   const repos: RepoChoice[] = [];
   const seen = new Set<string>();

@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync
 import os from 'node:os';
 import path from 'node:path';
 import * as pty from '@lydell/node-pty';
-import type { SignInKind, SignInState, SignInsState } from '../shared/protocol.js';
+import type { AccountRole, SignInKind, SignInState, SignInsState } from '../shared/protocol.js';
 
 /*
  * Everyone's own Claude and GitHub
@@ -73,6 +73,8 @@ export interface GhAs {
 export class SignIns {
   private homes: string;
   private live = new Map<string, Live>();
+  /** Revoked, from the terminal say: its sign-ins, on disk until the next start, aren't used any more. */
+  gone = (id: string): boolean => !this.role(id);
 
   constructor(
     dataDir: string,
@@ -81,8 +83,8 @@ export class SignIns {
     private gh: string | null,
     /** The office's own environment, which everyone's is built on. */
     private base: () => Record<string, string>,
-    /** Whether the account may use the office's own sign-ins (admins). */
-    private mayUseOffice: (accountId: string) => boolean,
+    /** The account's role (admins may use the office's own sign-ins), or undefined once it's gone. */
+    private role: (accountId: string) => AccountRole | undefined,
     private onChange: (accountId: string) => void,
   ) {
     this.homes = path.join(dataDir, 'homes');
@@ -94,14 +96,14 @@ export class SignIns {
     return {
       claude: { ...l.claude, how: this.how(id, s, 'claude') },
       github: { ...l.github, how: this.how(id, s, 'github') },
-      office: this.mayUseOffice(id),
+      office: this.role(id) === 'admin',
     };
   }
 
   /** Whether `id` has a Claude sign-in its workers can start on, as far as the last look knows. */
   claudeReady(id: string): boolean {
     const s = this.load(id);
-    return this.how(id, s, 'claude') !== 'login' || !!s.seen?.claude;
+    return !this.gone(id) && (this.how(id, s, 'claude') !== 'login' || !!s.seen?.claude);
   }
 
   githubReady(id: string): boolean {
@@ -158,8 +160,8 @@ export class SignIns {
   ghAs(id: string): GhAs | undefined | string {
     const s = this.load(id);
     if (this.how(id, s, 'github') === 'office') return undefined;
-    if (!s.seen?.github) return this.why('github');
-    return { key: id, env: this.apply(id, this.base(), [], 'github') };
+    if (this.gone(id) || !s.seen?.github) return this.why('github');
+    return { key: `${id}:${s.seen.github}`, env: this.apply(id, this.base(), [], 'github') };
   }
 
   /** Looks at who `id` is signed in as, now if `force`, else unless it just did. */
@@ -230,7 +232,7 @@ export class SignIns {
 
   /** Uses the office machine's own sign-in (admins only). */
   useOffice(id: string, which: SignInKind): string | undefined {
-    if (!this.mayUseOffice(id)) return "Only admins can use the office's own sign-ins";
+    if (this.role(id) !== 'admin') return "Only admins can use the office's own sign-ins";
     this.stop(id, which);
     const s = this.load(id);
     s[which] = { use: 'office' };
@@ -292,7 +294,7 @@ export class SignIns {
   /** How `which` signs `id` in. A demoted admin's 'office' no longer counts: back to their own. */
   private how(id: string, s: Saved, which: SignInKind): SignInState['how'] {
     const use = s[which]?.use;
-    if (use === 'office') return this.mayUseOffice(id) ? 'office' : 'login';
+    if (use === 'office') return this.role(id) === 'admin' ? 'office' : 'login';
     return use === 'token' ? 'token' : 'login';
   }
 
@@ -516,8 +518,7 @@ export class SignIns {
   private async lookGithub(id: string) {
     const l = this.get(id);
     if (l.flows.github) return;
-    const s = this.load(id);
-    const how = this.how(id, s, 'github');
+    const how = this.how(id, this.load(id), 'github');
     if (!this.gh) {
       l.github = { status: 'none', error: "The GitHub CLI (gh) isn't installed on the office's machine" };
       return;
@@ -527,15 +528,14 @@ export class SignIns {
     let user: { login?: string; id?: number; name?: string | null } = {};
     try {
       user = r.code === 0 ? JSON.parse(r.out) : {};
-    } catch {
-      // not JSON: treated as not signed in
-    }
+    } catch { /* not JSON: treated as not signed in */ }
     if (user.login) {
       l.github = { status: 'ok', who: `@${user.login}` };
       if (how !== 'office') this.writeGitConfig(id, { name: user.name?.trim() || user.login, email: `${user.id}+${user.login}@users.noreply.github.com` });
     } else {
       const signedOut = /auth login|not logged in|authenticat|401|bad credentials/i.test(r.last);
-      l.github = { status: 'none', error: signedOut || !r.last ? undefined : r.last };
+      const who = signedOut || how === 'office' ? undefined : this.load(id).seen?.github; // GitHub just didn't answer: still them
+      l.github = { status: who ? 'ok' : 'none', who, error: signedOut || !r.last ? undefined : r.last };
     }
     this.remember(id, 'github', how === 'office' ? undefined : l.github.who);
   }

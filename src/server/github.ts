@@ -20,6 +20,9 @@ export function friendlyGhError(raw: string): string {
   return lines.slice(-2).join(' ') || raw;
 }
 
+/** What a sign-in of someone's own that no longer works is told. */
+const SIGN_IN_STOPPED = 'Your GitHub sign-in stopped working — sign in again (☰ → 🔐 Your sign-ins)';
+
 /** Runs gh as the office, or with `env` as someone signed in to their own GitHub (see signins.ts). */
 export function gh(args: string[], cwd: string, timeout = 30_000, env?: Record<string, string>): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -27,7 +30,7 @@ export function gh(args: string[], cwd: string, timeout = 30_000, env?: Record<s
       if (err) {
         const msg = (stderr || err.message || '').trim();
         const signedOut = env && /auth login|not logged in|authentication/i.test(msg);
-        reject(new Error((err as NodeJS.ErrnoException).code === 'ENOENT' ? 'GitHub CLI (gh) is not installed on the server' : signedOut ? 'Your GitHub sign-in stopped working — sign in again (☰ → 🔐 Your sign-ins)' : friendlyGhError(msg)));
+        reject(new Error((err as NodeJS.ErrnoException).code === 'ENOENT' ? 'GitHub CLI (gh) is not installed on the server' : signedOut ? SIGN_IN_STOPPED : friendlyGhError(msg)));
       } else resolve(stdout);
     });
   });
@@ -180,7 +183,22 @@ export class GitHub {
     private onIssues: (s: GhState<GhIssue>) => void,
     private onPulls: (s: GhState<GhPull>) => void,
     private runGh: GhRunner = gh,
+    /** Whose sign-in reads the repository (whoever added the floor); undefined is the office's own, a string why theirs can't be used. */
+    private readAs: () => GhAs | undefined | string = () => undefined,
   ) {}
+
+  /** Runs gh to read something, as whoever added the floor, or as the office when they can't. Everyone here sees what goes wrong, so it says whose sign-in it is. */
+  private async read(args: string[], timeout?: number): Promise<string> {
+    const as = this.readAs();
+    try {
+      return await this.runGh(args, this.dir, timeout, typeof as === 'string' ? undefined : as?.env);
+    } catch (err) {
+      const why = (err as Error).message;
+      if (typeof as === 'string' && !unsupportedJsonField(why)) throw new Error(`${why}. Whoever added this floor isn't signed in to GitHub, so the office's own sign-in was used`);
+      if (why === SIGN_IN_STOPPED) throw new Error('The GitHub sign-in of whoever added this floor stopped working — they need to sign in again (☰ → 🔐 Your sign-ins)');
+      throw err;
+    }
+  }
 
   start() {
     void this.refresh();
@@ -197,7 +215,7 @@ export class GitHub {
 
   /** The repository's full name and how it lets PRs merge. Asked once (again after a failure). */
   repoInfo(): Promise<GhRepoInfo> {
-    this.repo ??= this.runGh(['repo', 'view', '--json', 'nameWithOwner,squashMergeAllowed,mergeCommitAllowed,rebaseMergeAllowed'], this.dir).then((out) => {
+    this.repo ??= this.read(['repo', 'view', '--json', 'nameWithOwner,squashMergeAllowed,mergeCommitAllowed,rebaseMergeAllowed']).then((out) => {
       const r = JSON.parse(out);
       const methods = (['squash', 'merge', 'rebase'] as const).filter((m) => r[{ squash: 'squashMergeAllowed', merge: 'mergeCommitAllowed', rebase: 'rebaseMergeAllowed' }[m]]);
       return { nameWithOwner: String(r.nameWithOwner), methods: methods.length ? methods : ['squash', 'merge', 'rebase'] };
@@ -221,8 +239,8 @@ export class GitHub {
     const fields = 'number,body,state,isDraft,reviewDecision,headRefName,baseRefName,mergeable,mergeStateStatus,commits,comments,reviews,statusCheckRollup';
     const jq = '.[] | {id, in_reply_to_id, path, line, side, body, user: .user.login, created_at, html_url}';
     const [view, lines, repo, viewer] = await Promise.all([
-      this.runGh(['pr', 'view', String(n), '--json', fields], this.dir),
-      this.runGh(['api', `repos/{owner}/{repo}/pulls/${n}/comments?per_page=100`, '--paginate', '--jq', jq], this.dir),
+      this.read(['pr', 'view', String(n), '--json', fields]),
+      this.read(['api', `repos/{owner}/{repo}/pulls/${n}/comments?per_page=100`, '--paginate', '--jq', jq]),
       this.repoInfo(),
       me ?? this.viewer(),
     ]);
@@ -265,11 +283,11 @@ export class GitHub {
 
   /** The PR's unified diff, as `git diff` prints it. */
   pullDiff(n: number): Promise<string> {
-    return this.runGh(['pr', 'diff', String(n), '--color', 'never'], this.dir, 60_000);
+    return this.read(['pr', 'diff', String(n), '--color', 'never'], 60_000);
   }
 
   async issueDetail(n: number, me?: string): Promise<GhIssueDetail> {
-    const [view, viewer] = await Promise.all([this.runGh(['issue', 'view', String(n), '--json', 'number,state,body,comments'], this.dir), me ?? this.viewer()]);
+    const [view, viewer] = await Promise.all([this.read(['issue', 'view', String(n), '--json', 'number,state,body,comments']), me ?? this.viewer()]);
     const i = JSON.parse(view);
     return { number: i.number, state: i.state, body: String(i.body ?? ''), comments: commentsOf(i.comments), viewer };
   }
@@ -346,7 +364,7 @@ export class GitHub {
   /** Every label the repository has, for the label picker. Asked again after a minute (or a failure). */
   repoLabels(): Promise<GhLabel[]> {
     if (!this.labelList || Date.now() - this.labelList.at > LABELS_MS) {
-      const list = this.runGh(['api', 'repos/{owner}/{repo}/labels?per_page=100', '--paginate', '--jq', '.[] | {name, color, description}'], this.dir).then((out) =>
+      const list = this.read(['api', 'repos/{owner}/{repo}/labels?per_page=100', '--paginate', '--jq', '.[] | {name, color, description}']).then((out) =>
         out
           .split('\n')
           .filter((l) => l.trim())
@@ -378,7 +396,7 @@ export class GitHub {
           if (!/label does not exist/i.test((err as Error).message)) throw err;
         }
       }
-      now ??= labels(JSON.parse(await this.runGh(['api', `${path}?per_page=100`, '--jq', jq], this.dir)));
+      now ??= labels(JSON.parse(await this.runGh(['api', `${path}?per_page=100`, '--jq', jq], this.dir, undefined, as?.env)));
     } catch (err) {
       // Some may have changed before it failed.
       void (kind === 'issue' ? this.refreshIssues() : this.refreshPulls());
@@ -457,8 +475,8 @@ export class GitHub {
       // Open and closed separately, so old open issues are never crowded out by recent closed ones.
       const fields = 'number,title,state,url,author,labels,assignees,createdAt,updatedAt,body,comments';
       const [open, closed] = await Promise.all([
-        this.runGh(['issue', 'list', '--state', 'open', '--limit', '300', '--json', fields], this.dir),
-        this.runGh(['issue', 'list', '--state', 'closed', '--limit', '40', '--json', fields], this.dir),
+        this.read(['issue', 'list', '--state', 'open', '--limit', '300', '--json', fields]),
+        this.read(['issue', 'list', '--state', 'closed', '--limit', '40', '--json', fields]),
       ]);
       const fetched: GhIssue[] = [...JSON.parse(open), ...JSON.parse(closed)].map((i: any) => ({
         number: i.number,
@@ -528,7 +546,7 @@ export class GitHub {
     let fields = [...PULL_LIST_FIELDS];
     for (;;) {
       try {
-        const out = await this.runGh(['pr', 'list', '--state', state, '--limit', String(limit), '--json', fields.join(',')], this.dir);
+        const out = await this.read(['pr', 'list', '--state', state, '--limit', String(limit), '--json', fields.join(',')]);
         return JSON.parse(out);
       } catch (err) {
         const field = unsupportedJsonField((err as Error).message);

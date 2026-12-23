@@ -43,6 +43,8 @@ export interface OpenedPr {
  * (see signins.ts). Workers hired without an account run as the office, as they always have.
  */
 export interface RunAs {
+  /** The account was revoked: nothing runs as it any more. */
+  gone(owner: string): boolean;
   /** Whether the account has a Claude sign-in its workers can start on. */
   claudeReady(owner: string): boolean;
   /** What to tell the account when it hasn't. */
@@ -101,6 +103,8 @@ export interface Worker {
   fresh?: { readonly line: number };
   /** Its lost worktree is being put back (see rebuild): the folder coming back mustn't wake it before that's done. */
   rebuilding?: boolean;
+  /** A new hire's worktree files, still being checked out (Worktrees.createStarted): it starts once they're there, and nothing else starts it meanwhile. */
+  checkout?: Promise<void>;
 }
 
 export interface WorkerEvents {

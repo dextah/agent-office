@@ -20,7 +20,7 @@ async function pullOf(floor: Floor, n: number, repo?: string): Promise<{ number:
   let pr: { url: string; state: string } | undefined = listed;
   if (!pr) {
     try {
-      pr = JSON.parse(await gh(['pr', 'view', String(n), '--json', 'url,state'], floor.dir)) as { url: string; state: string };
+      pr = JSON.parse(await gh(['pr', 'view', String(n), '--json', 'url,state'], floor.dir, undefined, floor.readAs()?.env)) as { url: string; state: string };
     } catch (err) {
       return `No pull request #${n} here: ${(err as Error).message}`;
     }

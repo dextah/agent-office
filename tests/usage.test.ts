@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { newTracker, restoreTracker, scanTracker, trackerUsage } from '../src/server/usage.js';
+import { Ledger, newTracker, restoreTracker, scanTracker, trackerUsage } from '../src/server/usage.js';
 
 const assistant = (id: string, model: string, more: Record<string, unknown> = {}) =>
   JSON.stringify({ type: 'assistant', timestamp: new Date(Date.UTC(2026, 9, 1, 12, 0, Number(id))).toISOString(), ...more, message: { id: `msg_${id}`, model, usage: { input_tokens: 10, output_tokens: 5 } } });
@@ -39,4 +39,17 @@ test('a Claude session\'s usage names the model its own latest message ran on', 
   const restored = restoreTracker(JSON.parse(JSON.stringify(tracker)));
   assert.equal(trackerUsage(restored).model, 'claude-sonnet-5-5');
   assert.equal(restoreTracker({ ...tracker, model: 'not a model\u0007' }).model, undefined);
+});
+
+test("a session's lower final figure takes the total down, but never a day below zero", (t) => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'ledger-'));
+  const u = (cost: number) => ({ input: 0, output: cost * 100, cacheWrite: 0, cacheRead: 0, cost, calls: 0 });
+  writeFileSync(path.join(dir, 'usage.json'), JSON.stringify({ total: u(10), days: { '2020-01-01': u(10) } }));
+  const ledger = new Ledger(dir, { budget: 5 }, () => {}, () => {});
+  t.after(() => { ledger.flush(); rmSync(dir, { recursive: true, force: true }); });
+  ledger.add(u(-4));
+  assert.equal(ledger.state().total.cost, 6);
+  assert.equal(ledger.state().today.cost, 0, 'yesterday\'s correction is not credit for today');
+  ledger.add(u(5));
+  assert.equal(ledger.overBudget, true);
 });

@@ -1,5 +1,6 @@
 // The building's floors: riding the elevator between them and up to the roof, and adding and taking
 // off floors.
+import type { FloorDef } from '../../building.js';
 import type { FloorClientMsg } from '../../../shared/protocol.js';
 import { ROOF } from '../../../shared/rooftop.js';
 import { arrivalSpot, str } from '../../office/input.js';
@@ -19,33 +20,41 @@ export const floorHandlers = {
     else ctx.goToFloor(c, floor, arrivalSpot(msg.at));
   },
   'floor.repos'(ctx, c, msg) {
-    void ctx.building.repos(msg.refresh === true).then(
-      (repos) => ctx.sendTo(c, { t: 'floor.repos', repos }),
-      (err: Error) => ctx.sendTo(c, { t: 'floor.repos', repos: [], error: `Couldn't list your repositories with gh: ${err.message}` }),
+    const refused = (error: string) => ctx.sendTo(c, { t: 'floor.repos', repos: [], error });
+    // Everyone picks from their own GitHub's repositories.
+    ctx.withGitHub(
+      c,
+      (as) =>
+        void ctx.building.repos(msg.refresh === true, as).then(
+          (repos) => ctx.sendTo(c, { t: 'floor.repos', repos }),
+          (err: Error) => refused(`Couldn't list your repositories with gh: ${err.message}`),
+        ),
+      refused,
     );
   },
   'floor.add'(ctx, c, msg) {
     const who = c.peer.name;
     const repo = str(msg.repo, 200);
-    void ctx.building
-      .add(
-        repo,
-        who,
-        (def) => {
+    const refused = (error: string) => ctx.sendTo(c, { t: 'floor.added', repo, error });
+    const started = (def: FloorDef) => {
+      ctx.floorsChanged();
+      ctx.toastAll(`🛗 ${who} is adding a floor for ${def.repo ?? def.name}…`);
+    };
+    // Cloned on the GitHub sign-in of whoever's adding it, so it can be a private repository of theirs.
+    ctx.withGitHub(
+      c,
+      (as) =>
+        void ctx.building.add(repo, who, started, c.accountId, as).then((r) => {
           ctx.floorsChanged();
-          ctx.toastAll(`🛗 ${who} is adding a floor for ${def.repo ?? def.name}…`);
-        },
-        c.accountId,
-      )
-      .then((r) => {
-        ctx.floorsChanged();
-        if (typeof r === 'string') return ctx.sendTo(c, { t: 'floor.added', repo, error: r });
-        const floor = ctx.openFloor(r);
-        if (!floor) return ctx.sendTo(c, { t: 'floor.added', repo, error: `Cloned ${r.repo}, but couldn't open its floor — see the office's log` });
-        console.log(`  ${who} added a floor for ${r.repo} (${r.dir})`);
-        ctx.toastAll(`🛗 New floor: ${r.name}, added by ${who}`);
-        ctx.sendTo(c, { t: 'floor.added', repo, floor: floor.id });
-      });
+          if (typeof r === 'string') return refused(r);
+          const floor = ctx.openFloor(r);
+          if (!floor) return refused(`Cloned ${r.repo}, but couldn't open its floor — see the office's log`);
+          console.log(`  ${who} added a floor for ${r.repo} (${r.dir})`);
+          ctx.toastAll(`🛗 New floor: ${r.name}, added by ${who}`);
+          ctx.sendTo(c, { t: 'floor.added', repo, floor: floor.id });
+        }),
+      refused,
+    );
   },
   'floor.cancel'(ctx, c, msg) {
     const who = c.peer.name;

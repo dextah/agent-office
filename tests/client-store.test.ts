@@ -289,3 +289,15 @@ test("a slice's topics fire in its place in the list; a floor's after the messag
   assert.equal((s as unknown as { hello(): string }).hello(), 'hi');
   assert.ok(!Object.keys(s).includes('hello'));
 });
+
+test('a listener that throws is logged, and the message still reaches the rest', async (t) => {
+  const { Store } = await import('../src/client/state/store.js');
+  const logged = t.mock.method(console, 'error', () => {});
+  const fired: string[] = [];
+  const s = new Store([{ on: { toast: () => ['a', 'b'] } }] as never);
+  s.on('a' as never, () => { throw new Error('no'); });
+  for (const topic of ['a', 'b']) s.on(topic as never, () => fired.push(topic));
+  s.apply(msg({ t: 'toast', text: '', level: 'info' }));
+  assert.deepEqual(fired, ['a', 'b']);
+  assert.equal(logged.mock.callCount(), 1);
+});

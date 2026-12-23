@@ -17,7 +17,11 @@ export const signins: Slice = {
   },
   on: {
     signins(s, m) {
+      const was = s.signins?.github;
+      const now = m.state?.github;
       s.signins = m.state;
+      // Another GitHub sign-in sees other repositories: the elevator asks again.
+      if (now?.status === 'ok' && (now.who !== was?.who || now.how !== was?.how)) s.repos = { ...s.repos, at: 0, loading: false, error: undefined };
       return ['signins'];
     },
   },
