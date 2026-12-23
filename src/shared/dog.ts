@@ -1,4 +1,6 @@
-// The office dog. Every floor has one. The server decides what it does (see server/dog.ts) and sends
+import type { PetKind } from './pets.js';
+
+// The office dog. Every floor has one (or has picked another pet: see pets.ts). The server decides what it does (see server/dog.ts) and sends
 // one DogState per leg of its day. Every browser works out from that state where the dog is at any
 // moment, so everyone on the floor sees it in the same spot without a stream of moves.
 
@@ -9,8 +11,8 @@ export interface DogState {
   name: string;
   /** Which of DOG_COATS it wears. */
   coat: number;
-  /** What kind of dog it is (see dogBreed for one the page doesn't know). */
-  breed: DogBreed;
+  /** What kind of dog it is, or that it's the cat girl (see petKind for one the page doesn't know). */
+  breed: PetKind;
   /** This leg: from where it was when the leg began, on through each point in turn. Never empty. */
   path: [number, number][];
   /** Meters per second along the path. */

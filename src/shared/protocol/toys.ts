@@ -66,7 +66,7 @@ export type DogClientMsg =
   | { t: 'dog.pet' }
   /** Name the dog on your floor ('' gives it back its first name). */
   | { t: 'dog.name'; name: string }
-  /** Make the dog on your floor another breed (one of DOG_BREEDS). */
+  /** Make the dog on your floor another breed, or the cat girl (one of PET_KINDS). */
   | { t: 'dog.breed'; breed: string }
   /** Give the dog on your floor another coat (an index into DOG_COATS). */
   | { t: 'dog.coat'; coat: number };
