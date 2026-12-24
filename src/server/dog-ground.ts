@@ -1,6 +1,6 @@
 import { DESK_BY_ID, FLOOR, KIOSK, type DeskDef } from '../shared/layout.js';
 import { lineFor } from '../shared/lineup.js';
-import { boxFootprint } from '../shared/maps/props.js';
+import { daisRect } from '../shared/maps/dais.js';
 import type { MapPlan } from '../shared/maps/index.js';
 import { NavGrid, deskPoint, officeNav, type Pt } from '../shared/nav.js';
 import type { WorkerInfo } from '../shared/protocol.js';
@@ -88,9 +88,6 @@ export function officeGround(wing: () => number): Ground {
 
 // ---- A map of its own -----------------------------------------------------------------------------
 
-/** How far a dais runs in front of its throne, and how deep each step down from it is, as every style's builder makes them. */
-const DAIS_FRONT = 2.4;
-const DAIS_STEP = 0.7;
 /** How much floor someone standing about takes: in line, or the escort at its post. */
 const STANDING = 0.35;
 /** How far to the side of a worker in line it stands. */
@@ -119,12 +116,7 @@ function petNav(plan: MapPlan): NavGrid {
   const rects = [...(plan.obstacles?.rects ?? [])];
   const circles = [...(plan.obstacles?.circles ?? [])];
   const { throne: t, dais: d } = plan;
-  if (t && d && d.height > 0) {
-    const front = DAIS_FRONT + d.steps * DAIS_STEP;
-    const back = DAIS_FRONT - d.depth;
-    const mid = (front + back) / 2;
-    rects.push(boxFootprint(t.x + Math.sin(t.rotY) * mid, t.z + Math.cos(t.rotY) * mid, d.width, front - back, t.rotY));
-  }
+  if (t && d && d.height > 0) rects.push(daisRect(t, d));
   for (const s of plan.lineup) circles.push([s.x, s.z, STANDING]);
   const post = plan.sendHome?.escort?.post;
   if (post && !post.below) circles.push([post.x, post.z, STANDING]);
@@ -138,6 +130,7 @@ function restsOn(plan: MapPlan, nav: NavGrid): Stop[] {
   const busy: Pt[] = [spawn, [plan.door.x, plan.door.z], ...plan.stations.map((s): Pt => [s.x, s.z])];
   if (plan.herald) busy.push([plan.herald.x, plan.herald.z]);
   if (plan.airlock) busy.push(plan.airlock.front);
+  if (plan.elevator) busy.push(plan.elevator.front);
   if (plan.dungeon) busy.push(plan.dungeon.stairs.top);
   const open: Pt[] = [];
   const roomy: Pt[] = [];

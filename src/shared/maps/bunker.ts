@@ -29,6 +29,8 @@ const BENCHES_Z = [-6, 7];
 const BOARDS_Z = [-13.5, -6.2];
 const LECTERN_Z = 3.2;
 const THRONE_Z = -20.6;
+/** The freight lift, against the east wall, where the way across between the workbenches and the war room comes out. */
+const LIFT_Z = 13.3;
 const facing = (side: number) => (side < 0 ? Math.PI / 2 : -Math.PI / 2);
 
 const props: PropConfig[] = [
@@ -68,8 +70,8 @@ const props: PropConfig[] = [
   // A checkpoint inside the door.
   { kind: 'sandbags', x: -3.9, z: 20.3, width: 2.2, rotY: Math.PI },
   { kind: 'sandbags', x: 3.7, z: 20.3, width: 1.8, rotY: Math.PI },
-  // Stores: roller shutters along the east wall, crates and drums by the door.
-  ...[1.6, 6.2, 10.8].map((z) => ({ kind: 'shutter', x: WALL_X, z, y: 0, width: 3, height: 2.6, rotY: -Math.PI / 2 })),
+  // Stores: roller shutters along the east wall (the freight lift's past the last), crates and drums by the door.
+  ...[1.6, 6.2, 10.3].map((z) => ({ kind: 'shutter', x: WALL_X, z, y: 0, width: 3, height: 2.6, rotY: -Math.PI / 2 })),
   { kind: 'crates', x: -6.6, z: 24.4, rotY: Math.PI },
   { kind: 'crates', x: -11.4, z: 21.4, rotY: Math.PI / 2 },
   { kind: 'drum', x: -8.6, z: 24.5, color: '#2f6690' },
@@ -84,9 +86,11 @@ const props: PropConfig[] = [
   { kind: 'jerrycans', x: -11.6, z: 13.6, rotY: Math.PI / 2 },
   // The war room's own map on the wall by its table.
   { kind: 'map', x: WALL_X, z: 17.4, y: 2.7, width: 3.6, height: 2, rotY: -Math.PI / 2 },
-  { kind: 'tins', x: 11.6, z: 14.2, rotY: -Math.PI / 2 },
+  { kind: 'tins', x: 11.6, z: 15.1, rotY: -Math.PI / 2 },
   // The merge gong, west of the desk.
   { kind: 'gong', x: -8.2, z: -19.2, rotY: Math.PI / 2 },
+  // Stripes in front of the freight lift's doors.
+  { kind: 'hazard', x: W / 2 - 2.4 - 0.45, z: LIFT_Z, width: 2.4, length: 0.5, rotY: -Math.PI / 2 },
 ];
 
 export const BUNKER: MapConfig = {
@@ -124,6 +128,7 @@ export const BUNKER: MapConfig = {
   props,
   agents: { outfit: 'none', ageMinutes: 0 },
   palette: { concrete: '#a9acab', floor: '#94979a', steel: '#6b737d', wood: '#9a6b43', hazard: '#f2b51d' },
+  elevator: { x: W / 2 - 1.2, z: LIFT_Z, rotY: -Math.PI / 2, label: '🛗 Freight lift' },
   // Sent home, a worker's marched out past the blast door by the Sentry, and that's the last of it.
   sendHome: {
     escort: { name: 'Sentry', post: { x: 2.9, z: 23, rotY: Math.PI }, color: '#56643a' },

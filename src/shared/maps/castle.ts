@@ -23,6 +23,8 @@ const BAYS_Z = [-21, -15, -9, -3, 3, 9, 15, 21];
 const WALL_X = W / 2 - 0.08;
 /** Where the hearth is on the west wall. */
 const HEARTH_Z = 15;
+/** The lift's bay on the west wall, between the hearth and the doors. */
+const LIFT_Z = 21;
 
 const props: PropConfig[] = [
   // Pillars down both sides, a torch on every other one, banners on the rest.
@@ -40,8 +42,8 @@ const props: PropConfig[] = [
   { kind: 'rose', x: 0, z: L / 2 - 0.08, y: 10.3, width: 4.2, rotY: Math.PI },
   // The great banner behind the throne.
   { kind: 'banner', x: 0, z: -L / 2 + 0.1, y: 7.7, width: 3.4, height: 6, rotY: 0 },
-  // Shields and crossed swords in the bays that have no board.
-  ...[-21, -9, 9, 21].flatMap((z) => [-1, 1].map((side) => ({ kind: 'shield', x: side * WALL_X, z, y: 3.6, rotY: side < 0 ? Math.PI / 2 : -Math.PI / 2 }))),
+  // Shields and crossed swords in the bays that have no board (nor the lift).
+  ...[-21, -9, 9, 21].flatMap((z) => [-1, 1].filter((side) => !(side < 0 && z === LIFT_Z)).map((side) => ({ kind: 'shield', x: side * WALL_X, z, y: 3.6, rotY: side < 0 ? Math.PI / 2 : -Math.PI / 2 }))),
   // The red carpet from the doors to the foot of the dais.
   { kind: 'carpet', x: 0, z: 3.35, width: 3.6, length: 52.5 },
   // Fire: braziers by the dais steps and down by the doors, the hearth, candles by the throne.
@@ -112,6 +114,7 @@ export const CASTLE: MapConfig = {
   props,
   agents: { outfit: 'peasant', ageMinutes: 30 },
   palette: { stone: '#8c847a', floor: '#6f685f', carpet: '#8e1b1b', wood: '#6b4526', trim: '#d9ab2e' },
+  elevator: { x: -W / 2 + 1.2, z: LIFT_Z, rotY: Math.PI / 2, label: '🛗 Winch lift' },
   dungeon: {
     x: (DUNGEON.minX + DUNGEON.maxX) / 2,
     z: (DUNGEON.minZ + DUNGEON.maxZ) / 2,

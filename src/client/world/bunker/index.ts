@@ -8,6 +8,7 @@ import type { Interactable } from '../types';
 import { textPlane } from '../toon';
 import type { World } from '../world';
 import { buildBoards } from './boards';
+import { buildLift } from './elevator';
 import { bake, materials, type Kit } from './kit';
 import { PROPS } from './props';
 import { buildBenches, buildCommand, buildWarRoom, lectern, placeSetting } from './seats';
@@ -71,6 +72,7 @@ export function buildBunker(plan: MapPlan): World {
   const boardMeshes = buildBoards(kit);
   const herald = buildHerald(kit);
   const escort = buildEscort(kit);
+  const elevator = buildLift(kit);
   group.add(bake(kit.still));
 
   // Whose bunker it is, on a plate over the plan behind the desk.
@@ -139,6 +141,7 @@ export function buildBunker(plan: MapPlan): World {
     // Too deep down to hear the rain, or the birds.
     acoustics: { gong: gongAt ? { x: gongAt.x, y: gongAt.y - 1.8, z: gongAt.z } : null, windows: [], vacuum: true },
     herald,
+    elevator,
     setBeanbags(outNow) {
       for (const [id, it] of overflow) {
         const show = outNow.has(id);
@@ -154,6 +157,7 @@ export function buildBunker(plan: MapPlan): World {
       christen();
     },
     setProjectName(n) {
+      elevator?.setFloorName(n);
       if (n === name) return;
       name = n;
       christen();
@@ -174,6 +178,7 @@ export function buildBunker(plan: MapPlan): World {
         d.vacancy.rotation.y = t * 1.2;
       }
       kit.gong?.update(dt);
+      elevator?.update(dt);
       herald?.person.update(dt, t, false, false);
     },
     mood(lights) {

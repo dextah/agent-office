@@ -2,8 +2,10 @@
  * Floors and the elevator: the building as tall as its floors, riding the elevator (up to the roof,
  * down to the garage), straight to another floor from the floor list, through the ceiling up the
  * ladder or down a pole; and arriving, up on the roof or on a floor, with the doors opening onto it.
+ * A map of its own may have an elevator in its hall too (MapPlan.elevator): the same trip, between its
+ * floors only.
  */
-import { inElevator, roofDrop, streetBelow } from '../../shared/layout';
+import { roofDrop, streetBelow } from '../../shared/layout';
 import { ROOF } from '../../shared/rooftop';
 import type { Arrival, Grip } from '../features/climbing/controller';
 import { lastSpot, store } from '../state';
@@ -31,7 +33,7 @@ export function installTravel(ctx: Ctx, core: CoreState, parts: TravelParts) {
   const { player, office, net, sound, sky, camera } = ctx;
   const { holiday } = parts.stage;
   const { inOffice, plan } = parts.worlds;
-  const { placeInCar, downstairs, indoors, standingAt, unstick, sitOnThrone, onThrone } = parts.place;
+  const { placeInCar, placeInLift, inRidden, downstairs, indoors, standingAt, unstick, sitOnThrone, onThrone } = parts.place;
 
   let wingsShown = '';
   /**
@@ -79,9 +81,14 @@ export function installTravel(ctx: Ctx, core: CoreState, parts: TravelParts) {
     $('fade').classList.toggle('on', on);
   }
 
-  function showElevator() {
-    openElevator({ net, ride, downstairs });
+  /**
+   * The floor panel. Opened at the elevator (`atLift`), a floor picked in it is a ride there. On a map of
+   * its own it opens from the menu too, wherever you are, and then you go straight to the floor.
+   */
+  function openPanel(atLift: boolean) {
+    openElevator({ net, ride: (to) => ride(to, false, atLift), roofAndGarage: inOffice, downstairs: () => inOffice() && downstairs() });
   }
+  const showElevator = () => openPanel(false);
 
   ctx.interactions.define('elevator', {
     reach: 4.5,
@@ -91,7 +98,7 @@ export function installTravel(ctx: Ctx, core: CoreState, parts: TravelParts) {
       if (it === office.garageLift.interactable) return { k: `garage|${f?.name}|${n}`, parts: [hintTitle('🛗 Elevator'), aside(f ? `Garage · up to ${clip(f.name, 24)}` : 'Garage'), key('E', 'Choose a floor')] };
       return { k: `${f?.name}|${n}`, parts: [hintTitle('🛗 Elevator'), f ? aside(`${f.name} · ${n} floor${n === 1 ? '' : 's'}`) : '', key('E', n > 1 ? 'Choose a floor' : 'Floors & projects')] };
     },
-    use: onE(() => showElevator()),
+    use: onE(() => openPanel(true)),
   });
 
   /** What's still to happen when the next floor comes (see floor.enter in core/arrival.ts). */
@@ -102,9 +109,9 @@ export function installTravel(ctx: Ctx, core: CoreState, parts: TravelParts) {
     offRoof: false,
   };
 
-  /** The elevator where you are: the office's, its stop down in the garage, or the one up on the roof. None on a map of its own. */
+  /** The elevator where you are: the office's, its stop down in the garage, or the one up on the roof; on a map of its own, the one in its hall, if it has one. */
   function lift() {
-    if (!inOffice()) return null;
+    if (!inOffice()) return core.upTop ? null : (ctx.world().elevator ?? null);
     const roof = parts.rooftop.roof();
     return core.upTop && roof ? roof.elevator : downstairs() ? office.garageLift : office.elevator;
   }
@@ -113,10 +120,11 @@ export function installTravel(ctx: Ctx, core: CoreState, parts: TravelParts) {
    * Rides the elevator to another floor, up to the roof or down to the garage (GARAGE). From outside
    * the car, you step in while the lights are down. Between your floor and the garage under it you
    * stay on that floor, just further down the shaft (or back up it); from the roof, the garage is the
-   * bottom floor's.
+   * bottom floor's. On a map of its own it's the elevator only if that's where you picked the floor
+   * (`atLift`): from anywhere else you go straight there, as from the floor list.
    */
-  function ride(to: string, keepWalking = false): void {
-    // A map of its own has no elevator: straight there, and no roof or garage to go to.
+  function ride(to: string, keepWalking = false, atLift = false): void {
+    // A map of its own has no roof or garage to go to.
     if (!inOffice()) {
       if (to === ROOF || to === GARAGE) {
         parts.walking.stopWalkingTo();
@@ -126,14 +134,14 @@ export function installTravel(ctx: Ctx, core: CoreState, parts: TravelParts) {
       // Still up on a roof this map doesn't have: straight down to that floor.
       if (core.upTop) return leaveRoofFor(to);
       // Straight there (and on over to whoever you were walking to, if that's why).
-      return switchFloor(to, keepWalking);
+      if (!atLift || !lift()) return switchFloor(to, keepWalking);
     }
     const garage = to === GARAGE;
     const floorId = garage ? (core.upTop || !store.floor ? builtFloors()[0]?.id : store.floor) : to;
     if (core.trip || !floorId || (floorId === store.floor && garage === downstairs())) return;
     closeAllModals();
     stopForTrip();
-    const inside = inElevator(player.pos.x, player.pos.z);
+    const inside = inRidden();
     const within = floorId === store.floor;
     core.trip = { floor: floorId, how: 'elevator', garage, timer: window.setTimeout(tripFailed, 10_000) };
     player.enabled = false;
@@ -144,10 +152,11 @@ export function installTravel(ctx: Ctx, core: CoreState, parts: TravelParts) {
       () => {
         fade(true);
         setTimeout(() => {
-          placeInCar(inside ? player.pos : undefined, garage && within);
+          placeInLift(inside ? player.pos : undefined, garage && within);
           if (within) setTimeout(rodeWithin, 700);
           // Down to the garage from the roof: the bottom floor, and down its shaft once it's here (see arrive).
-          else net.send({ t: 'floor.go', floor: floorId, ...(garage ? { at: { x: player.pos.x, y: streetBelow(0), z: player.pos.z, rotY: 0 } } : {}) });
+          // On a map of its own, the office hasn't an idea where its elevator is: say so.
+          else net.send({ t: 'floor.go', floor: floorId, ...(garage ? { at: { x: player.pos.x, y: streetBelow(0), z: player.pos.z, rotY: 0 } } : inOffice() ? {} : { at: standingAt(floorId) }) });
         }, 320);
       },
       inside ? 650 : 0,
@@ -330,6 +339,8 @@ export function installTravel(ctx: Ctx, core: CoreState, parts: TravelParts) {
     }
     if (how !== 'elevator') {
       player.enabled = !modalOpen();
+      // Straight in from the lobby, where a map's elevator stands shut: it's somewhere to go from now.
+      if (!inOffice()) lift()?.setOpen(true);
       if (how === 'switch') unstick();
       else parts.climbing.climber.arrived();
       if (how === 'switch' && backToThrone) sitOnThrone();

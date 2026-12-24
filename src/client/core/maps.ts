@@ -91,7 +91,7 @@ export function installMaps(ctx: Ctx, core: CoreState, parts: MapsParts) {
     boards.renderQueueBoard();
     if (store.floor && !core.upTop && !core.trip) {
       parts.place.placeInCar();
-      // Back in the office, in its elevator: the doors open onto it.
+      // Back in the office, in its elevator: the doors open onto it (a map's own stand open too).
       travel.lift()?.setOpen(true);
     } else if (core.trip) travel.pending.placeOnArrival = true;
     views.heraldHires.clear();

@@ -53,8 +53,8 @@ export const SEND_HOME_STEPS = {
 export type SendHomeStepKind = keyof typeof SEND_HOME_STEPS;
 const PLACES = ['door', 'stairs', 'dungeon', 'cell', 'airlock', 'post'] as const;
 
-/** Whether `a` is a multiple of a quarter turn: the stairs and the cells run along the walls. */
-function quarter(a: number, what: string): number {
+/** Whether `a` is a multiple of a quarter turn: the stairs, the cells and the elevator run along the walls. */
+export function quarter(a: number, what: string): number {
   const k = Math.round(a / (Math.PI / 2));
   if (Math.abs(a - (k * Math.PI) / 2) > 0.01) throw new MapError(`${what} should be a quarter turn: 0, 1.5708 (π/2), 3.1416 (π) or -1.5708`);
   return (k * Math.PI) / 2;

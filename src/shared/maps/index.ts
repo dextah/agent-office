@@ -6,6 +6,7 @@ import { BUNKER_PROP_KINDS, bunkerFootprint, bunkerTop } from './bunker-props.js
 import { CASTLE } from './castle.js';
 import { MapError, isObj, num, str } from './check.js';
 import { overlaps, planDungeon, planSendHome } from './dungeon.js';
+import { checkElevator, givesElevator } from './elevator.js';
 import { PROP_KINDS, boxFootprint, propFootprint, propTop } from './props.js';
 import { STATION } from './station.js';
 import { STATION_PROP_KINDS, stationFootprint, stationTop } from './station-props.js';
@@ -13,6 +14,7 @@ import { BOARD_KEYS, MAP_STYLES, type BoardDef, type BoardKey, type MapChoice, t
 
 export * from './types.js';
 export { ADRIFT, AIRLOCK, HATCH, HULL, VIEWPORT, adrift, adriftFrom, wallOut, wallPoint, type Drift } from './airlock.js';
+export { LIFT, inLift, liftRect } from './elevator.js';
 export { DUNGEON_SLAB, SEND_HOME_STEPS, dungeonClear, levelRoute, prisonSeat, wasting } from './dungeon.js';
 
 /** The office: built in code (world/office/), and what the building is until someone picks another map. */
@@ -360,6 +362,8 @@ export function planMap(input: unknown): MapPlan {
   // A station's walls: the way in, the airlock and the windows cut through them (a bunker's: the way in).
   const airlock = c.airlock == null ? undefined : planAirlock(c.airlock, bounds);
   const openings = style !== 'castle' ? wallOpenings(c, bounds, height, airlock) : undefined;
+  const elevator = c.elevator == null ? undefined : checkElevator(c.elevator, { bounds, rects, circles, boards, door, throne, dais, openings });
+  if (elevator) rects.push(elevator.rect);
   const spawn = c.spawn ? place(c.spawn, 'spawn') : { x: door.x, z: door.z, rotY: Math.atan2(-door.x, -door.z) };
   // Where people and workers stand has to be clear of what's in the way (the herald's own spot aside).
   const free = (x: number, z: number) => !rects.some(([x0, x1, z0, z1]) => x > x0 && x < x1 && z > z0 && z < z1) && !circles.some((o) => o !== heraldAt && Math.hypot(x - o[0], z - o[1]) < o[2]);
@@ -406,6 +410,7 @@ export function planMap(input: unknown): MapPlan {
     agents: { outfit, ageMinutes },
     ...(dungeon ? { dungeon } : {}),
     ...(airlock ? { airlock } : {}),
+    ...(elevator ? { elevator } : {}),
     ...(openings ? { openings } : {}),
     ...(sendHome ? { sendHome } : {}),
   };
@@ -440,7 +445,16 @@ export function checkCustomMaps(files: { file: string; json: unknown }[]): Custo
     if (!m.config) return m;
     try {
       const config = resolveConfig(m.config, known);
-      planMap(config);
+      if (givesElevator(m.config, (id) => raw.get(id))) planMap(config);
+      else {
+        // The elevator's its parent's, and may stand where this map has something of its own: then it goes without.
+        try {
+          planMap(config);
+        } catch {
+          config.elevator = null;
+          planMap(config);
+        }
+      }
       return { file: m.file, config };
     } catch (e) {
       return { file: m.file, error: e instanceof Error ? e.message : String(e) };

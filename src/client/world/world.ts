@@ -4,6 +4,7 @@ import { LOFT, WALL_HEIGHT, WALL_T, FLOOR, type DeskDef } from '../../shared/lay
 import { OFFICE_PLAN, type BoardKey, type MapPlan, type Spot } from '../../shared/maps';
 import { officeNav, wayHome, wayIn, wayToBalcony, type Bounds, type NavGrid, type Pt } from '../../shared/nav';
 import type { DungeonView } from './dungeon';
+import type { MapLift } from './lift';
 import type { AirlockView } from './station/airlock';
 import type { Person } from './character';
 import type { Area } from './confetti';
@@ -15,7 +16,7 @@ import type { SkyLights } from './sky';
  * A world: the building's map, built and ready to walk round (see shared/maps). main.ts shows one at
  * a time, the way it swaps the office for the rooftop, and talks to it through this: where the
  * seats and the boards are, what's in the way, how workers walk in and out. The office has a great
- * deal more of its own (the elevator, the balcony, the lounge…), which main.ts only uses while the
+ * deal more of its own (its own elevator, the balcony, the lounge…), which main.ts only uses while the
  * office is the world.
  */
 
@@ -64,6 +65,8 @@ export interface World {
   acoustics?: { gong: { x: number; y: number; z: number } | null; windows: { x: number; y: number; z: number }[]; vacuum?: boolean };
   /** Whoever stands by the throne and sends out new workers (the map's herald), and where to speak to them. */
   herald?: { person: Person; interactable: Interactable };
+  /** The elevator in the hall, on a map of its own that has one (the office's is Office.elevator). */
+  elevator?: MapLift;
   /** Brings out the overflow seats in `out` and puts the rest away: the colliders of the ones that just came out. */
   setBeanbags(out: Set<string>): Collider[];
   /** Paints it in a floor's colors, so each project looks like itself. */

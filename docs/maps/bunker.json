@@ -120,6 +120,12 @@
     "wood": "#9a6b43",
     "hazard": "#f2b51d"
   },
+  "elevator": {
+    "x": 10.8,
+    "z": 13.3,
+    "rotY": -1.5708,
+    "label": "🛗 Freight lift"
+  },
   "sendHome": {
     "escort": {
       "name": "Sentry",
@@ -242,7 +248,7 @@
     {"kind":"sandbags","x":3.7,"z":20.3,"width":1.8,"rotY":3.1416},
     {"kind":"shutter","x":11.92,"z":1.6,"y":0,"width":3,"height":2.6,"rotY":-1.5708},
     {"kind":"shutter","x":11.92,"z":6.2,"y":0,"width":3,"height":2.6,"rotY":-1.5708},
-    {"kind":"shutter","x":11.92,"z":10.8,"y":0,"width":3,"height":2.6,"rotY":-1.5708},
+    {"kind":"shutter","x":11.92,"z":10.3,"y":0,"width":3,"height":2.6,"rotY":-1.5708},
     {"kind":"crates","x":-6.6,"z":24.4,"rotY":3.1416},
     {"kind":"crates","x":-11.4,"z":21.4,"rotY":1.5708},
     {"kind":"drum","x":-8.6,"z":24.5,"color":"#2f6690"},
@@ -255,7 +261,8 @@
     {"kind":"stove","x":-11.58,"z":15.5,"rotY":1.5708},
     {"kind":"jerrycans","x":-11.6,"z":13.6,"rotY":1.5708},
     {"kind":"map","x":11.92,"z":17.4,"y":2.7,"width":3.6,"height":2,"rotY":-1.5708},
-    {"kind":"tins","x":11.6,"z":14.2,"rotY":-1.5708},
-    {"kind":"gong","x":-8.2,"z":-19.2,"rotY":1.5708}
+    {"kind":"tins","x":11.6,"z":15.1,"rotY":-1.5708},
+    {"kind":"gong","x":-8.2,"z":-19.2,"rotY":1.5708},
+    {"kind":"hazard","x":9.15,"z":13.3,"width":2.4,"length":0.5,"rotY":-1.5708}
   ]
 }
