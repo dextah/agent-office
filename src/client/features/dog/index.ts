@@ -2,7 +2,7 @@ import type { Ctx } from '../../core/context';
 import { aside, hintTitle, key, onE } from '../../core/hint';
 import { noOutline } from '../../core/outline';
 import { store } from '../../state';
-import { Dog } from './world';
+import { OfficePet } from './office-pet';
 
 // The kinds of thing you can use that this defines (see InteractKinds in world/types.ts).
 declare module '../../world/types' {
@@ -11,10 +11,10 @@ declare module '../../world/types' {
   }
 }
 
-/** The floor's dog, the office's own: it walks about, barks at workers waiting on someone, and E pets it. */
-export function installDog(ctx: Ctx): Dog {
-  // The floor's dog. It goes quiet once someone has the terminal of the worker it's barking at open.
-  const dog = new Dog(ctx.sound, (id) => (store.workers.get(id)?.viewers.length ?? 0) > 0);
+/** The floor's pet, the office's own (a dog, or the cat girl): it walks about, calls at workers waiting on someone, and E pets it. */
+export function installDog(ctx: Ctx): OfficePet {
+  // It goes quiet once someone has the terminal of the worker it's calling at open.
+  const dog = new OfficePet(ctx.sound, (id) => (store.workers.get(id)?.viewers.length ?? 0) > 0);
   ctx.scene.add(dog.root);
   noOutline(dog.root);
   // The dog walks about on its own, not on the building: it's there to aim at by itself.
@@ -35,7 +35,8 @@ export function installDog(ctx: Ctx): Dog {
         (id) => store.workers.get(id)?.name,
         (id) => (id === store.you ? 'you' : store.peers.get(id)?.name),
       );
-      return { k: `${dog.name}|${doing}`, parts: [hintTitle(`🐶 ${dog.name}`), doing ? aside(doing) : '', key('E', 'Pet')] };
+      const { emoji, pet } = dog.voice;
+      return { k: `${emoji}${dog.name}|${doing}`, parts: [hintTitle(`${emoji} ${dog.name}`), doing ? aside(doing) : '', key('E', pet)] };
     },
     use: onE(() => ctx.net.send({ t: 'dog.pet' })),
   });
