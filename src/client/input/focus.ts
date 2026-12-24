@@ -53,7 +53,8 @@ export function installFocus(ctx: Ctx, core: CoreState, parts: Pick<Parts, 'tele
   window.addEventListener('keydown', () => (pressedMouse = false), true);
   onModalChange((open) => {
     if (open) parts.telescope.exit();
-    player.enabled = !open;
+    // A window closed on the way to another floor gives you the mouse back, but not your feet: arriving does.
+    player.enabled = !open && !core.trip;
     player.clearKeys();
     sendDoing();
     // Reading off the bookshelf: an open book in your hands, and your character's.
@@ -81,6 +82,8 @@ export function installFocus(ctx: Ctx, core: CoreState, parts: Pick<Parts, 'tele
     if (modalOpen()) return;
     if (!isTyping()) canvas.focus({ preventScroll: true });
     if (!player.canLock || player.hasMouse) return;
+    // A finger picked the floor: there's no mouse to keep for when you get there.
+    if (core.trip && !finePointer) return;
     // The browser lets a page re-capture the mouse it let go of itself (see yieldMouse), even on Esc
     // (which it doesn't count as a click or key), and any time after a click, like one on ✕. When it
     // won't (nothing of yours opened the window, or a stricter browser), the next key you press does.

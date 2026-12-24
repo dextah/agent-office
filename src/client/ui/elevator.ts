@@ -25,6 +25,8 @@ export interface ElevatorOptions {
   ride(floorId: string): void;
   /** Whether there's a roof over the floors and a garage under them to go to: only the office's own map has them. */
   roofAndGarage(): boolean;
+  /** You asked for a new floor, which you ride to by yourself once it's cloned, long after the click that asked. */
+  rideLater(): void;
   /** You're down in the garage (or out on the street), under the floor you're on. */
   downstairs(): boolean;
 }
@@ -322,6 +324,7 @@ export function openElevator(opts: ElevatorOptions): void {
     error = '';
     renderAdd();
     net.send({ t: 'floor.add', repo });
+    opts.rideLater();
     // The office went away before it started (a restart): don't wait forever.
     clearTimeout(startTimer);
     startTimer = window.setTimeout(() => {
