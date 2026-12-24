@@ -1,8 +1,11 @@
 // Getting your attention when the office isn't the tab you're looking at: desktop notifications
 // for workers that need input or finish (the tab title counts them too, see main.ts).
 
+import { waitingOnSomeone } from '../shared/lineup';
 import type { WorkerInfo } from '../shared/protocol';
 import { alertDetail } from '../shared/status';
+
+export { waitingOnSomeone };
 
 export type NotifyPermission = NotificationPermission | 'unsupported';
 
@@ -21,11 +24,6 @@ export async function askNotifyPermission(): Promise<NotifyPermission> {
     // an old Safari that only takes a callback, or the prompt was blocked
   }
   return notifyPermission();
-}
-
-/** Waiting on a person: needs input, or finished its turn and nobody has looked yet. */
-export function waitingOnSomeone(w: WorkerInfo): w is WorkerInfo & { status: 'needs_input' | 'done' } {
-  return w.status === 'needs_input' || (w.status === 'done' && !w.acked);
 }
 
 export class DesktopNotifier {

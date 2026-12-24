@@ -1,3 +1,4 @@
+import type { MapPlan } from '../../../shared/maps';
 import type { Ctx } from '../../core/context';
 import { aside, hintTitle, key, onE } from '../../core/hint';
 import { noOutline } from '../../core/outline';
@@ -11,23 +12,26 @@ declare module '../../world/types' {
   }
 }
 
-/** The floor's pet, the office's own (a dog, or the cat girl): it walks about, calls at workers waiting on someone, and E pets it. */
+/** The floor's pet (a dog, or the cat girl), on whichever map the building's on: it walks about, calls at workers waiting on someone, and E pets it. */
 export function installDog(ctx: Ctx): OfficePet {
   // It goes quiet once someone has the terminal of the worker it's calling at open.
-  const dog = new OfficePet(ctx.sound, (id) => (store.workers.get(id)?.viewers.length ?? 0) > 0);
+  const dog = new OfficePet(ctx.sound, (id) => (store.workers.get(id)?.viewers.length ?? 0) > 0, () => ctx.inOffice());
   ctx.scene.add(dog.root);
   noOutline(dog.root);
   // The dog walks about on its own, not on the building: it's there to aim at by itself.
-  ctx.usables.add({ usable: () => dog.interactables, pickable: () => dog.root });
+  ctx.usables.add({ usable: () => dog.interactables, pickable: () => dog.root, everywhere: true });
+  /** The map it was on when the office last said where it is. */
+  let on: MapPlan | null = null;
   store.on('dog', () => {
+    on = store.plan();
     dog.sync(store.dog, store.dogStart);
-    // The dog lives in the office: on a map of its own it stays home.
-    if (!ctx.inOffice()) dog.root.visible = false;
   });
-  ctx.ticks.add('others', ({ dt }) => {
-    // The dog is the office's: on a map of its own it stays at home, quiet.
-    if (ctx.inOffice()) dog.update(dt);
+  // On another map, where it was means nothing: it's gone until the office says where it is there (which
+  // comes right after the map, see Dog.mapChanged in server/dog.ts).
+  store.on('map', () => {
+    if (on !== store.plan()) dog.sync(null, 0);
   });
+  ctx.ticks.add('others', ({ dt }) => dog.update(dt));
   ctx.interactions.define('dog', {
     reach: 3.2,
     hint: () => {

@@ -464,12 +464,15 @@ export interface UsableSource<I, O> {
   usable(): readonly I[];
   /** What the aim can land on that isn't in the building itself (the dog walks about on its own), if anything. */
   pickable?(): O;
+  /** It's there on every map (the floor's pet), not just the office's own. */
+  everywhere?: boolean;
 }
 
 /**
- * What there is to use on the office's own map besides the building's own things, from the parts that
- * come and go or move about in it, in the order they were added: what each has to use, and what the
- * aim can land on that isn't the building.
+ * What there is to use besides the building's own things, from the parts that come and go or move about
+ * in it, in the order they were added: what each has to use, and what the aim can land on that isn't the
+ * building. They're the office's own (its pictures, its ball), except for the ones that are `everywhere`:
+ * with `away`, on a map of its own, it's only those.
  */
 export class Usables<I, O> {
   private readonly sources = new List<UsableSource<I, O>>();
@@ -479,14 +482,18 @@ export class Usables<I, O> {
   }
 
   /** What each source has to use right now, a list each, in order. */
-  lists(): (readonly I[])[] {
-    return this.sources.items.map((s) => s.usable());
+  lists(away = false): (readonly I[])[] {
+    return this.on(away).map((s) => s.usable());
   }
 
   /** What the aim can land on besides the building, in order. */
-  pickables(): O[] {
+  pickables(away = false): O[] {
     const out: O[] = [];
-    for (const s of this.sources.items) if (s.pickable) out.push(s.pickable());
+    for (const s of this.on(away)) if (s.pickable) out.push(s.pickable());
     return out;
+  }
+
+  private on(away: boolean): readonly UsableSource<I, O>[] {
+    return away ? this.sources.items.filter((s) => s.everywhere) : this.sources.items;
   }
 }

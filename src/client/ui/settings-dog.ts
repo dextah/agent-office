@@ -22,7 +22,7 @@ export function dogSetting(net: Net, frame: (body: Node[]) => HTMLElement): { se
     const kind = petKind(dog.breed);
     const { calls, colors, colorNames, colorsOf } = petWords(kind);
     const [them, whose] = kind === CAT_GIRL ? ['her', 'Her name and hair color'] : ['it', 'Its name, breed and coat'];
-    dogNote.textContent = `${dog.name} lives on this floor. When a worker needs input, ${dog.name} runs to its desk and ${calls}. Walk up and press E to pet ${them}. ${whose} are for everyone on this floor.`;
+    dogNote.textContent = `${dog.name} lives on this floor. When a worker needs input, ${dog.name} runs to it and ${calls}. Walk up and press E to pet ${them}. ${whose} are for everyone on this floor.`;
     coatRow.setAttribute('aria-label', colorsOf);
     breedRow.replaceChildren(
       ...PET_KINDS.map((b) =>

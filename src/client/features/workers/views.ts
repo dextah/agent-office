@@ -16,7 +16,7 @@ import { pastTheWing, seatBuilt } from '../../core/floors';
 import { aside, hintTitle, key, onE } from '../../core/hint';
 import { noOutline } from '../../core/outline';
 import type { Parts } from '../../core/parts';
-import { waitingInOrder } from '../../nextup';
+import { lineFor, linesUp } from '../../../shared/lineup';
 import { waitingOnSomeone } from '../../notify';
 import { renderTitle } from '../../shared/title';
 import { store } from '../../state';
@@ -134,7 +134,7 @@ export function installWorkerViews(ctx: Ctx, core: CoreState, parts: WorkerViews
         // Called to a meeting just now: out of the elevator and over to the table, one after another.
         if (desk.def.room && !seatedAlready) arrivals.add(model, desk);
         // In the castle, a worker at the tables gets up and walks about (see Court): a new one runs in to its seat.
-        else if (court && inCourt(w)) court.add(w.id, model, desk, seatedAlready ? undefined : cameFrom(w));
+        else if (court && linesUp(plan(), w)) court.add(w.id, model, desk, seatedAlready ? undefined : cameFrom(w));
         const laptop = new Laptop(world.device);
         desk.laptopAnchor.add(laptop.root);
         noOutline(desk.group);
@@ -193,17 +193,11 @@ export function installWorkerViews(ctx: Ctx, core: CoreState, parts: WorkerViews
     }
     arrangeSeats();
     // Whoever's waiting on someone lines up for the throne, the one who's waited longest first.
-    court?.line(waitingInOrder(store.workers.values()).filter(inCourt).map((w) => w.id));
+    court?.line(lineFor(plan(), store.workers.values()).map((w) => w.id));
     renderWorkers((id) => parts.waiting.openWorkerTerminal(id));
     parts.waiting.renderWaiting();
     parts.notifier.sync(store.workers);
     renderTitle();
-  }
-
-  /** A worker that sits at the tables (not a board agent or at the meeting table): it gets up and lines up for the throne. */
-  function inCourt(w: WorkerInfo): boolean {
-    const d = plan().byId.get(w.deskId);
-    return w.kind === 'agent' && !!d && !d.station && !d.room && !w.meeting;
   }
 
   /**

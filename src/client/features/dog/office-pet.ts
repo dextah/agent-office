@@ -22,6 +22,8 @@ export class OfficePet {
   constructor(
     private sounds: PetSounds,
     private hushed: (workerId: string) => boolean,
+    /** Whether it's in the office, with its desks to get under and its lounge, or on another map. */
+    private inOffice: () => boolean = () => true,
   ) {
     this.on = this.dog = new Dog(sounds, hushed);
     this.root.add(this.on.root);
@@ -65,7 +67,7 @@ export class OfficePet {
   }
 
   doing(workerName: (id: string) => string | undefined, personName: (id: string) => string | undefined): string {
-    return this.on.doing(workerName, personName);
+    return this.on.doing(workerName, personName, this.inOffice());
   }
 
   update(dt: number) {
@@ -74,7 +76,7 @@ export class OfficePet {
 
   private catGirl(): CatGirl {
     if (!this.girl) {
-      this.girl = new CatGirl(this.sounds, this.hushed);
+      this.girl = new CatGirl(this.sounds, this.hushed, this.inOffice);
       this.girl.setCostume(this.costume);
     }
     return this.girl;
