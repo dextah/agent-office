@@ -26,7 +26,7 @@ declare module '../world/types' {
   }
 }
 
-export type TravelParts = Pick<Parts, 'stage' | 'worlds' | 'place' | 'walking' | 'seating' | 'climbing' | 'cars' | 'rooftop' | 'telescope' | 'bar' | 'bargames' | 'hanging' | 'golf' | 'maps' | 'arrival'>;
+export type TravelParts = Pick<Parts, 'stage' | 'worlds' | 'place' | 'walking' | 'seating' | 'climbing' | 'cars' | 'rooftop' | 'telescope' | 'bar' | 'bargames' | 'hanging' | 'golf' | 'maps' | 'arrival' | 'focus'>;
 
 /** Registers what follows the building's floors (store 'floors'). */
 export function installTravel(ctx: Ctx, core: CoreState, parts: TravelParts) {
@@ -82,11 +82,19 @@ export function installTravel(ctx: Ctx, core: CoreState, parts: TravelParts) {
   }
 
   /**
+   * The ride to a new floor starts when its clone is done, too long after your click for the browser
+   * to hand over the mouse. So the click that asks for it gets the leave now (see yieldMouse).
+   */
+  function rideLater() {
+    if (parts.focus.finePointer) player.yieldMouse();
+  }
+
+  /**
    * The floor panel. Opened at the elevator (`atLift`), a floor picked in it is a ride there. On a map of
    * its own it opens from the menu too, wherever you are, and then you go straight to the floor.
    */
   function openPanel(atLift: boolean) {
-    openElevator({ net, ride: (to) => ride(to, false, atLift), roofAndGarage: inOffice, downstairs: () => inOffice() && downstairs() });
+    openElevator({ net, ride: (to) => ride(to, false, atLift), rideLater, roofAndGarage: inOffice, downstairs: () => inOffice() && downstairs() });
   }
   const showElevator = () => openPanel(false);
 

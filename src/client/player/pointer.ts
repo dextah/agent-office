@@ -53,6 +53,11 @@ export abstract class PlayerInput {
   private letGo = false;
   /** Asked for while the page was still letting go of it: taken back as soon as it's free. */
   private lockAfter = false;
+  /**
+   * A window (or the telescope) has the mouse, so a lock landing now is let go again. Not the same as
+   * `enabled` being off: on the way to another floor you can't walk, but the mouse stays yours.
+   */
+  private yielded = false;
   /** When Esc last went down and hasn't come up yet (0 once it has). */
   private escDownAt = 0;
   /** Asked for while Esc was down: taken once it comes up (see lock). */
@@ -85,7 +90,7 @@ export abstract class PlayerInput {
       (e) => {
         if (e.key !== 'Escape') return;
         this.escDownAt = 0;
-        const again = this.lockOnEscUp && this.enabled && this.canLock;
+        const again = this.lockOnEscUp && !this.yielded && this.canLock;
         this.lockOnEscUp = false;
         if (!again) return;
         // Taken here, the browser doesn't also treat this Esc as its own shortcut once the page is done
@@ -125,7 +130,7 @@ export abstract class PlayerInput {
       this.movedAt = now;
       if (!this.mouseLook) return;
       if (this.locked) {
-        // Held for a moment under a window (see yieldMouse), the mouse doesn't turn your head.
+        // Held for a moment under a window (see yieldMouse), or on a ride, the mouse doesn't turn your head.
         if (!this.enabled) return;
         // Taken back from a click, the hand that clicked may be moving on still: that isn't looking around.
         if (this.settleUntil) {
@@ -153,7 +158,7 @@ export abstract class PlayerInput {
       if (!this.locked) {
         this.letGo = this.letting;
         this.letting = false;
-        const again = this.lockAfter && this.enabled && this.canLock;
+        const again = this.lockAfter && !this.yielded && this.canLock;
         this.lockAfter = false;
         if (again) this.lock();
         return;
@@ -165,7 +170,8 @@ export abstract class PlayerInput {
       this.settleUntil = this.settleNext ? this.movedAt + SETTLE_MAX : 0;
       this.settleNext = false;
       // A lock that lands with a window open (the one yieldMouse takes, or a relock racing the next window) is let go.
-      if (!this.enabled) this.unlock();
+      // One that lands on the way to another floor is kept, for when you get there.
+      if (this.yielded) this.unlock();
     });
     document.addEventListener('pointerlockerror', () => this.refused());
     dom.addEventListener(
@@ -193,6 +199,7 @@ export abstract class PlayerInput {
   }
 
   unlock() {
+    this.yielded = true;
     this.lockAfter = false;
     this.lockOnEscUp = false;
     if (!this.locked) return;
@@ -207,9 +214,11 @@ export abstract class PlayerInput {
    * key that opens the window takes it for a moment, and it's let go as soon as it lands.
    */
   yieldMouse() {
+    this.yielded = true;
     if (this.locked) return this.unlock();
     if (this.letGo || !this.canLock || !navigator.userActivation?.isActive) return;
     this.lock();
+    this.yielded = true;
   }
 
   clearKeys() {
@@ -227,6 +236,7 @@ export abstract class PlayerInput {
    * the hand's move doesn't swing it somewhere else.
    */
   lock(settle = false) {
+    this.yielded = false;
     this.settleNext = settle;
     // Still being let go of, for a window that closed again at once: taken back once it's free.
     if (this.locked && this.letting) this.lockAfter = true;
