@@ -147,6 +147,11 @@ test('a bad elevator says what is wrong with it', () => {
   assert.match(why({ x: -6.8, z: 6, rotY: 0 }), /stands in something/);
   assert.match(why({ x: 3.4, z: -8, rotY: Math.PI / 2 }), /doors open onto something/);
   assert.match(why({ x: 3, z: -26, rotY: 0 }), /dais|stands in something/);
+  // The steps down from the dais count too, right to the foot of the last one.
+  const { throne, dais } = planOf('castle');
+  const foot = throne!.z + 2.4 + dais!.steps * 0.7;
+  assert.match(why({ x: 0, z: foot + LIFT.depth / 2 - 0.3, rotY: 0 }), /dais/);
+  assert.equal(why({ x: 0, z: foot + LIFT.depth / 2 + 0.1, rotY: 0 }).includes('dais'), false);
   assert.match(why({ x: 0, z: 26.5, rotY: Math.PI }), /in the way of the door/);
   assert.match(why({ x: 10.8, z: -6.2, rotY: -Math.PI / 2 }, 'bunker'), /in the way of the services board|stands in something/);
   assert.match(why({ x: -13.8, z: 19.5, rotY: Math.PI / 2 }, 'station'), /up against a viewport/);

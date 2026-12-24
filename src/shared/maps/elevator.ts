@@ -1,6 +1,7 @@
 import type { Bounds, Circle, Pt, Rect } from '../nav.js';
 import type { SeatDef } from '../layout.js';
 import { MapError, isObj, num } from './check.js';
+import { daisRect } from './dais.js';
 import { overlaps, quarter } from './dungeon.js';
 import { boxFootprint } from './props.js';
 import { BOARD_KEYS, type BoardDef, type BoardKey, type ElevatorConfig, type ElevatorPlan, type MapConfig, type MapPlan, type WallOpening } from './types.js';
@@ -53,14 +54,6 @@ export interface Hall {
   throne?: SeatDef;
   dais?: MapPlan['dais'];
   openings?: readonly WallOpening[];
-}
-
-/** The floor the throne's dais takes, its steps too. */
-function daisRect(t: SeatDef, d: NonNullable<MapPlan['dais']>): Rect {
-  const front = 2.4 + d.steps * 0.45;
-  const back = d.depth - 2.4;
-  const mid = (front - back) / 2;
-  return boxFootprint(t.x + Math.sin(t.rotY) * mid, t.z + Math.cos(t.rotY) * mid, d.width, front + back, t.rotY);
 }
 
 /** Checks a map's elevator fits in its hall, clear of everything else, and works out where its car and its doors are. */
