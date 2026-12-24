@@ -119,6 +119,12 @@
     "wood": "#6b4526",
     "trim": "#d9ab2e"
   },
+  "elevator": {
+    "x": -11.8,
+    "z": 21,
+    "rotY": 1.5708,
+    "label": "🛗 Winch lift"
+  },
   "dungeon": {
     "x": -1,
     "z": 21.5,
@@ -387,7 +393,6 @@
     {"kind":"shield","x":12.92,"z":-9,"y":3.6,"rotY":-1.5708},
     {"kind":"shield","x":-12.92,"z":9,"y":3.6,"rotY":1.5708},
     {"kind":"shield","x":12.92,"z":9,"y":3.6,"rotY":-1.5708},
-    {"kind":"shield","x":-12.92,"z":21,"y":3.6,"rotY":1.5708},
     {"kind":"shield","x":12.92,"z":21,"y":3.6,"rotY":-1.5708},
     {"kind":"carpet","x":0,"z":3.35,"width":3.6,"length":52.5},
     {"kind":"brazier","x":-3.7,"z":-21.4,"light":true},

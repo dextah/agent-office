@@ -122,6 +122,15 @@ export interface AirlockConfig {
 }
 
 /**
+ * The elevator to the other floors (see ./elevator.ts): the middle of its shaft, which stands on the
+ * hall's floor, and the way its doors face (`rotY`, a quarter turn).
+ */
+export interface ElevatorConfig extends Place {
+  /** What the sign over its doors calls it. */
+  label?: string;
+}
+
+/**
  * Somewhere a send-home script can walk to: out through the `door` and away, the top of the dungeon
  * `stairs` or the foot of them down in the `dungeon`, the worker's own `cell` (its door), the
  * `airlock`'s inner door, the escort's `post`, or a spot in the hall (or, `below`, in the dungeon).
@@ -210,6 +219,8 @@ export interface MapConfig {
   dungeon?: DungeonConfig | null;
   /** An airlock in a wall, to blow workers out of (a station's). */
   airlock?: AirlockConfig | null;
+  /** An elevator to the other floors, in the hall. Without one, the floor list takes people between them. */
+  elevator?: ElevatorConfig | null;
   /** What happens to a worker sent home here: without it, it walks out of the door. */
   sendHome?: SendHomeConfig | null;
 }
@@ -263,6 +274,8 @@ export interface MapPlan {
   dungeon?: DungeonPlan;
   /** The airlock in one of the hall's walls, worked out (see ./airlock.ts). */
   airlock?: AirlockPlan;
+  /** The elevator in the hall, worked out (see ./elevator.ts). */
+  elevator?: ElevatorPlan;
   /** What's cut through a station's or a bunker's walls, wall by wall (see ./airlock.ts): the way in, the airlock and the windows. */
   openings?: WallOpening[];
   /** What happens to a worker sent home, checked (see ./dungeon.ts): none, and it walks out of the door. */
@@ -343,6 +356,20 @@ export interface AirlockPlan {
   /** The middle of the chamber, where a worker waits to be blown out, and the outer hatch at its far end. */
   chamber: Pt;
   hatch: Pt;
+}
+
+/** An elevator, worked out from its config: see ElevatorConfig. */
+export interface ElevatorPlan {
+  /** The middle of its shaft, and the way its doors face. */
+  x: number;
+  z: number;
+  rotY: number;
+  label: string;
+  /** The floor its shaft takes. */
+  rect: Rect;
+  /** The middle of the car, where you ride, and a step out in front of its doors. */
+  car: Pt;
+  front: Pt;
 }
 
 export interface SendHomePlan {

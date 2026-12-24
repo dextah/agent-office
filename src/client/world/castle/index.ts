@@ -12,6 +12,7 @@ import { canvasTexture } from '../texture';
 import { mergeByMaterial } from '../toon';
 import type { World } from '../world';
 import { buildBoards } from './boards';
+import { buildLift } from './elevator';
 import { WALL, materials, type Kit } from './kit';
 import { PROPS, arcade, torch } from './props';
 import { buildCouncil, buildTables, lectern, placeSetting } from './seats';
@@ -81,6 +82,7 @@ export function buildCastle(plan: MapPlan): World {
   const council = buildCouncil(kit, plan);
   const boardMeshes = buildBoards(kit, plan);
   const herald = buildHerald(kit, plan);
+  const elevator = buildLift(kit, plan);
   // The dungeon under the floor, the torches down there, and whoever keeps watch over it.
   const walls = new Map<string, THREE.Material>();
   const cellar = canvasTexture(512, 256, ashlar(shade(pal.stone, -0.16), 11));
@@ -169,6 +171,7 @@ export function buildCastle(plan: MapPlan): World {
       windows: props.filter((p) => p.kind === 'window').map((p) => ({ x: p.x, y: (p.y ?? 6) + (p.height ?? 5) / 2, z: p.z })),
     },
     herald,
+    elevator,
     setBeanbags(outNow) {
       for (const [id, it] of overflow) {
         const show = outNow.has(id);
@@ -183,6 +186,7 @@ export function buildCastle(plan: MapPlan): World {
       repaint();
     },
     setProjectName(n) {
+      elevator?.setFloorName(n);
       if (n === name) return;
       name = n;
       repaint();
@@ -209,6 +213,7 @@ export function buildCastle(plan: MapPlan): World {
         d.vacancy.rotation.y = t * 1.2;
       }
       kit.gong?.update(dt);
+      elevator?.update(dt);
       herald?.person.update(dt, t, false, false);
     },
     mood(lights, daylight, _t, eye) {

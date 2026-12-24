@@ -3,6 +3,7 @@
  * has you come in, up on its throne; and where you're standing, to come back to.
  */
 import { ELEVATOR, ELEVATOR_CAR, FLOOR, POLE, SLAB, STOREY, WALL_HEIGHT, inElevator, inWing } from '../../shared/layout';
+import { inLift } from '../../shared/maps';
 import { ROOF, ROOF_NAME } from '../../shared/rooftop';
 import type { Arrival } from '../features/climbing/controller';
 import { rememberSpot, store, type Spot } from '../state';
@@ -20,6 +21,21 @@ export function installPlace(ctx: Ctx, core: CoreState, parts: Pick<Parts, 'worl
     if (!inOffice()) return placeAtSpawn();
     const spot = at && inElevator(at.x, at.z) ? at : { x: ELEVATOR.x, z: (ELEVATOR_CAR.minZ + ELEVATOR_CAR.maxZ) / 2 };
     placeAt({ x: spot.x, y: garage ? player.street : 0, z: spot.z, rotY: 0 });
+  }
+
+  /** In the car of the elevator you ride: the office's, or the one in the hall on a map of its own that has one. As placeInCar, for where in it. */
+  function placeInLift(at?: { x: number; z: number }, garage = false) {
+    const lift = plan().elevator;
+    if (inOffice() || !lift) return placeInCar(at, garage);
+    const [x, z] = at && inLift(lift, at.x, at.z) ? [at.x, at.z] : lift.car;
+    placeAt({ x, y: 0, z, rotY: lift.rotY });
+  }
+
+  /** Whether you're standing in it. */
+  function inRidden(): boolean {
+    const { x, z } = player.pos;
+    const lift = plan().elevator;
+    return inOffice() ? inElevator(x, z) : !!lift && inLift(lift, x, z);
   }
 
   /** Down in the garage (or out on the street) under the floor you're on. */
@@ -113,5 +129,5 @@ export function installPlace(ctx: Ctx, core: CoreState, parts: Pick<Parts, 'worl
     return !!id && player.seat?.seatId === id;
   }
 
-  return { placeInCar, downstairs, indoors, placeAt, spotHere, saveSpot, standingAt, unstick, placeAtSpawn, sitOnThrone, onThrone };
+  return { placeInCar, placeInLift, inRidden, downstairs, indoors, placeAt, spotHere, saveSpot, standingAt, unstick, placeAtSpawn, sitOnThrone, onThrone };
 }

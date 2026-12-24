@@ -10,7 +10,8 @@ import { confirmDialog } from './prompt';
 // The elevator's panel: a button for every floor (every project), and "add a project", which clones
 // one of the repositories your GitHub sign-in can see (the office's, without an account) and makes it a new floor. The first time
 // the office runs there are no floors, and this is where you start. Admins can take a floor off the
-// building here too; its checkout stays on disk. Under the floors, it goes down to the garage.
+// building here too; its checkout stays on disk. In the office, it goes up to the roof and down to the
+// garage too; a map of its own has neither.
 
 /**
  * The garage under the building, where the elevator goes too. It isn't a floor: it's down under the
@@ -22,6 +23,8 @@ export interface ElevatorOptions {
   net: Net;
   /** Rides to a floor, the roof (ROOF) or the garage (GARAGE). */
   ride(floorId: string): void;
+  /** Whether there's a roof over the floors and a garage under them to go to: only the office's own map has them. */
+  roofAndGarage(): boolean;
   /** You're down in the garage (or out on the street), under the floor you're on. */
   downstairs(): boolean;
 }
@@ -216,12 +219,12 @@ export function openElevator(opts: ElevatorOptions): void {
 
   const renderFloors = () => {
     const floors = store.floors;
-    const built = floors.some((f) => !f.cloning);
+    const ends = opts.roofAndGarage() && floors.some((f) => !f.cloning);
     // Top floor first, the way an elevator's buttons stack, with the roof over them, floor 1 and then the garage at the bottom.
     floorsEl.replaceChildren(
-      ...(built ? [roofButton()] : []),
+      ...(ends ? [roofButton()] : []),
       ...(floors.length ? floors.map(floorRow).reverse() : [h('p.empty', {}, 'No floors yet.')]),
-      ...(built ? [garageButton()] : []),
+      ...(ends ? [garageButton()] : []),
     );
   };
 
@@ -409,7 +412,7 @@ export function openElevator(opts: ElevatorOptions): void {
     github = now;
     renderAdd();
   };
-  const unsubs = [store.on('signins', signedIn), store.on('floors', () => (checkAdding(), renderFloors(), renderAdd())), store.on('repos', renderAdd), store.on('projectsDir', () => (editDir(false), renderAdd())), store.on('floor', renderFloors), store.on('peers', renderFloors), store.on('me', () => (renderFloors(), renderAdd()))];
+  const unsubs = [store.on('signins', signedIn), store.on('floors', () => (checkAdding(), renderFloors(), renderAdd())), store.on('repos', renderAdd), store.on('projectsDir', () => (editDir(false), renderAdd())), store.on('floor', renderFloors), store.on('map', renderFloors), store.on('peers', renderFloors), store.on('me', () => (renderFloors(), renderAdd()))];
   const modal = openModal(el, {
     doing: '🛗 at the elevator',
     // A stray click shouldn't lose the first-run panel; ✕ and Esc still close it.

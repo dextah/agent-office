@@ -11,6 +11,7 @@ import { mergeByMaterial, textPlane } from '../toon';
 import type { World } from '../world';
 import { buildAirlock } from './airlock';
 import { buildBoards } from './boards';
+import { buildLift } from './elevator';
 import { materials, type Kit } from './kit';
 import { PROPS } from './props';
 import { agentConsole, buildBenches, buildBridge, buildBriefing, placeSetting } from './seats';
@@ -74,6 +75,7 @@ export function buildStation(plan: MapPlan): World {
   const herald = buildHerald(kit);
   const airlock = buildAirlock(kit);
   const escort = buildEscort(kit);
+  const elevator = buildLift(kit);
   group.add(mergeByMaterial(kit.still));
   const space = buildSpace();
   group.add(space.group);
@@ -143,6 +145,7 @@ export function buildStation(plan: MapPlan): World {
     // Nothing outside to hear: no rain on the glass, no birds.
     acoustics: { gong: gongAt ? { x: gongAt.x, y: gongAt.y - 1.8, z: gongAt.z } : null, windows: [], vacuum: true },
     herald,
+    elevator,
     setBeanbags(outNow) {
       for (const [id, it] of overflow) {
         const show = outNow.has(id);
@@ -158,6 +161,7 @@ export function buildStation(plan: MapPlan): World {
       christen();
     },
     setProjectName(n) {
+      elevator?.setFloorName(n);
       if (n === name) return;
       name = n;
       christen();
@@ -179,6 +183,7 @@ export function buildStation(plan: MapPlan): World {
         d.vacancy.rotation.y = t * 1.2;
       }
       kit.gong?.update(dt);
+      elevator?.update(dt);
       herald?.person.update(dt, t, false, false);
     },
     mood(lights, _daylight, t, eye) {

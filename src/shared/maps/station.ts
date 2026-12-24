@@ -49,8 +49,7 @@ const props: PropConfig[] = [
   ...[-1, 1].map((side) => ({ kind: 'strip', x: side * 2.4, z: 3.3, width: 0.3, length: 46 })),
   // A holo-table in the middle of the deck, the Earth turning over it.
   { kind: 'hologram', x: 0, z: -1 },
-  // Displays: across from the airlock, and either side of the hatch.
-  { kind: 'screen', x: -WALL_X, z: AIRLOCK_Z, y: 2.9, width: 4, height: 2.2, rotY: Math.PI / 2 },
+  // Displays either side of the hatch.
   ...[-1, 1].map((side) => ({ kind: 'screen', x: side * 6.4, z: L / 2 - 0.08, y: 2.8, width: 3.2, height: 1.8, rotY: Math.PI })),
   // Something green under a window each side, cargo by the hatch.
   ...[-1, 1].map((side) => ({ kind: 'planter', x: side * (W / 2 - 0.45), z: -8.5, rotY: facing(side) })),
@@ -99,6 +98,8 @@ export const STATION: MapConfig = {
   agents: { outfit: 'none', ageMinutes: 0 },
   palette: { hull: '#dfe5ee', deck: '#3d4858', panel: '#aeb8c8', metal: '#56627a', glow: '#35d6ff' },
   airlock: { x: W / 2 - 0.4, z: AIRLOCK_Z },
+  // Across the deck from the airlock, between the port side's aft windows.
+  elevator: { x: -W / 2 + 1.2, z: AIRLOCK_Z, rotY: Math.PI / 2, label: '🛗 Turbolift' },
   // Sent home, a worker's marched to the airlock by Security and blown out into space, for good.
   sendHome: {
     escort: { name: 'Security', post: { x: 13.3, z: AIRLOCK_Z + 2.3, rotY: -Math.PI / 2 }, color: '#27313f' },

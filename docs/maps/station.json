@@ -124,6 +124,12 @@
     "x": 14.6,
     "z": 13
   },
+  "elevator": {
+    "x": -13.8,
+    "z": 13,
+    "rotY": 1.5708,
+    "label": "🛗 Turbolift"
+  },
   "sendHome": {
     "escort": {
       "name": "Security",
@@ -222,7 +228,6 @@
     {"kind":"strip","x":-2.4,"z":3.3,"width":0.3,"length":46},
     {"kind":"strip","x":2.4,"z":3.3,"width":0.3,"length":46},
     {"kind":"hologram","x":0,"z":-1},
-    {"kind":"screen","x":-14.92,"z":13,"y":2.9,"width":4,"height":2.2,"rotY":1.5708},
     {"kind":"screen","x":-6.4,"z":28.92,"y":2.8,"width":3.2,"height":1.8,"rotY":3.1416},
     {"kind":"screen","x":6.4,"z":28.92,"y":2.8,"width":3.2,"height":1.8,"rotY":3.1416},
     {"kind":"planter","x":-14.55,"z":-8.5,"rotY":1.5708},
