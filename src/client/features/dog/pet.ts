@@ -94,12 +94,12 @@ export abstract class FloorPet {
   }
 
   /** What it's up to, for the hint bar: "napping under Ada's desk". */
-  doing(workerName: (id: string) => string | undefined, personName: (id: string) => string | undefined): string {
+  doing(workerName: (id: string) => string | undefined, personName: (id: string) => string | undefined, inOffice = true): string {
     const s = this.state;
     if (!s) return '';
     if (s.following) return `following ${personName(s.following) ?? 'someone'}`;
     const w = s.workerId ? (workerName(s.workerId) ?? 'a worker') : 'a worker';
-    return this.voice.doing(s.act, performance.now() < this.arriveAt, w, s.petBy);
+    return this.voice.doing(s.act, performance.now() < this.arriveAt, w, s.petBy, inOffice);
   }
 
   update(dt: number) {

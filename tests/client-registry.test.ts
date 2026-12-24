@@ -325,16 +325,20 @@ test('usables: each source a list, in the order they were added, read when asked
   let dogAt = 'kitchen';
   const usables = new Usables<string, string>();
   usables.add({ usable: () => pictures });
-  const offDog = usables.add({ usable: () => [`dog in the ${dogAt}`], pickable: () => 'dog' });
-  usables.add({ usable: () => ['ball'] });
+  const offDog = usables.add({ usable: () => [`dog in the ${dogAt}`], pickable: () => 'dog', everywhere: true });
+  usables.add({ usable: () => ['ball'], pickable: () => 'ball' });
   assert.deepEqual(usables.lists(), [['frame'], ['dog in the kitchen'], ['ball']]);
-  assert.deepEqual(usables.pickables(), ['dog']);
+  assert.deepEqual(usables.pickables(), ['dog', 'ball']);
+  // On a map of its own, only what's there on every map.
+  assert.deepEqual(usables.lists(true), [['dog in the kitchen']]);
+  assert.deepEqual(usables.pickables(true), ['dog']);
   pictures.push('poster');
   dogAt = 'lounge';
   assert.deepEqual(usables.lists(), [['frame', 'poster'], ['dog in the lounge'], ['ball']]);
   offDog();
   assert.deepEqual(usables.lists(), [['frame', 'poster'], ['ball']]);
-  assert.deepEqual(usables.pickables(), []);
+  assert.deepEqual(usables.pickables(), ['ball']);
+  assert.deepEqual(usables.pickables(true), []);
 });
 
 type It = { kind: 'desk' | 'dog' | 'tv'; name?: string };

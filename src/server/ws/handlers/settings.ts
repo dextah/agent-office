@@ -25,6 +25,9 @@ export const mapNews = (ctx: Ctx, was: string, who?: string) => {
   const now = maps.pick();
   if (now !== was) for (const other of ctx.clients.values()) delete other.peer.seat;
   ctx.broadcast({ t: 'map', state: maps.state() });
+  // After the map: a page drops where the pet was when it hears about that, and waits for this. (A map
+  // of your own can be edited while it's on, too.)
+  for (const f of ctx.floors.values()) f.dog.mapChanged();
   if (now === was) return;
   const plan = maps.plan();
   // Without a pick, a map of your own broke (back to the office) or was fixed (back to it).

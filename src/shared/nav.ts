@@ -204,6 +204,39 @@ export class NavGrid {
     return best < 0 ? p : this.centerOf(best);
   }
 
+  /**
+   * This grid with only its biggest stretch of floor left: anywhere shut off from it (a gap behind the
+   * furniture) counts as in the way, so from anywhere walkable there's a way to anywhere else that is.
+   */
+  inOnePiece(): this {
+    const { grid, cols, rows } = this;
+    const piece = new Int32Array(grid.length);
+    let best = 0;
+    let most = 0;
+    for (let i = 0, id = 0; i < grid.length; i++) {
+      if (grid[i] || piece[i]) continue;
+      piece[i] = ++id;
+      const cells = [i];
+      // Straight steps are enough: a diagonal one needs both cells beside it clear (see route).
+      for (let k = 0; k < cells.length; k++) {
+        const c = cells[k] % cols;
+        const r = Math.floor(cells[k] / cols);
+        for (const [nc, nr] of [[c - 1, r], [c + 1, r], [c, r - 1], [c, r + 1]]) {
+          const n = nr * cols + nc;
+          if (nc < 0 || nr < 0 || nc >= cols || nr >= rows || grid[n] || piece[n]) continue;
+          piece[n] = id;
+          cells.push(n);
+        }
+      }
+      if (cells.length > most) {
+        most = cells.length;
+        best = id;
+      }
+    }
+    for (let i = 0; i < grid.length; i++) if (piece[i] !== best) grid[i] = 1;
+    return this;
+  }
+
   /** A* over the grid, then pulled tight: the corners of a route from `from` to `to`, both included. */
   route(from: Pt, to: Pt): Pt[] {
     const { grid, cols, rows } = this;

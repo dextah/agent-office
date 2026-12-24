@@ -46,8 +46,15 @@ export class CatGirl extends FloorPet {
   private under = false;
   private at = new THREE.Vector3();
 
-  /** `hushed`: someone already has this worker's terminal open, so there's no one to call for. */
-  constructor(sounds: PetSounds, hushed: (workerId: string) => boolean) {
+  /**
+   * `hushed`: someone already has this worker's terminal open, so there's no one to call for. `desks`:
+   * whether the office's desks are there to duck under (not on another map).
+   */
+  constructor(
+    sounds: PetSounds,
+    hushed: (workerId: string) => boolean,
+    private desks: () => boolean = () => true,
+  ) {
     super(CAT_GIRL_VOICE, sounds, hushed);
     this.body.add(this.parts.root);
     const geo = heart(0.075);
@@ -87,7 +94,7 @@ export class CatGirl extends FloorPet {
     const moving = act === 'walk' || act === 'run';
     this.pettedT += dt;
     // Under a desk she crawls, and she's petted lying down.
-    this.under = underDesk(this.root.position.x, this.root.position.z);
+    this.under = this.desks() && underDesk(this.root.position.x, this.root.position.z);
     const low = this.under && (moving || act === 'wag');
     const doing: Doing = !low ? act : moving ? 'crawl' : 'snug';
     if (moving) this.step += (speed / STRIDE[doing as keyof typeof STRIDE]) * dt;

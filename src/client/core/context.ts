@@ -132,8 +132,8 @@ export interface Ctx {
   /** What what you're doing makes of you and your view each frame (see ViewEffect). */
   readonly view: View<Grip>;
   /**
-   * What else there is to use on the office's own map, and to aim at: the pictures on the walls, the
-   * dog, the ball (see usable and aimedAt in input/pointer.ts).
+   * What else there is to use, and to aim at: the pictures on the walls and the ball in the office, and
+   * the floor's pet on any map (see usable and aimedAt in input/pointer.ts).
    */
   readonly usables: Usables<Interactable, THREE.Object3D>;
   /** What lets go when a window opens: the shot you were winding up, the emote wheel (see input/focus.ts). */
