@@ -1,6 +1,8 @@
 import { BEANBAGS, BOARDS, DESKS, ELEVATOR, ELEVATOR_CAR, EXIT_DOOR, FLOOR, MEETING_SEATS, SEATING, STATIONS, STATION_AGENT, WALL_HEIGHT, WING_DESKS, seatHere, seatPlace, type DeskDef, type SeatDef, type SeatPlace, type StationKind } from '../layout.js';
 import type { Circle, Rect } from '../nav.js';
 import { planAirlock, wallOpenings } from './airlock.js';
+import { BUNKER } from './bunker.js';
+import { BUNKER_PROP_KINDS, bunkerFootprint, bunkerTop } from './bunker-props.js';
 import { CASTLE } from './castle.js';
 import { MapError, isObj, num, str } from './check.js';
 import { overlaps, planDungeon, planSendHome } from './dungeon.js';
@@ -16,12 +18,13 @@ export { DUNGEON_SLAB, SEND_HOME_STEPS, dungeonClear, levelRoute, prisonSeat, wa
 /** The office: built in code (world/office/), and what the building is until someone picks another map. */
 export const OFFICE_MAP = 'office';
 /** The maps that come with the office, besides the office itself. */
-export const BUILTIN_MAPS: readonly MapConfig[] = [CASTLE, STATION];
+export const BUILTIN_MAPS: readonly MapConfig[] = [CASTLE, STATION, BUNKER];
 
-/** The props each style of map can put up (see ./props.ts and ./station-props.ts): their kinds, the floor each takes and how high it reaches. */
+/** The props each style of map can put up (see ./props.ts, ./station-props.ts and ./bunker-props.ts): their kinds, the floor each takes and how high it reaches. */
 const STYLE_PROPS: Record<MapStyle, { kinds: Readonly<Record<string, string>>; footprint: typeof propFootprint; top(p: PropConfig): number }> = {
   castle: { kinds: PROP_KINDS, footprint: propFootprint, top: propTop },
   station: { kinds: STATION_PROP_KINDS, footprint: stationFootprint, top: stationTop },
+  bunker: { kinds: BUNKER_PROP_KINDS, footprint: bunkerFootprint, top: bunkerTop },
 };
 
 const STATION_KINDS: readonly StationKind[] = ['issues', 'pulls', 'queue'];
@@ -326,6 +329,7 @@ export function planMap(input: unknown): MapPlan {
     opt(p.width, `${what}.width`, 0.3, 20);
     opt(p.height, `${what}.height`, 0.3, 20);
     opt(p.length, `${what}.length`, 0.3, 120);
+    if (p.text !== undefined && (typeof p.text !== 'string' || p.text.length > 60)) throw new MapError(`${what}.text should be up to 60 letters`);
     if (p.light !== undefined && typeof p.light !== 'boolean') throw new MapError(`${what}.light should be true or false`);
     // What hangs on a wall, or from the roof, has to fit under the walls' top.
     const top = kinds.top(p);
@@ -338,6 +342,7 @@ export function planMap(input: unknown): MapPlan {
 
   // The dungeon under the hall: the hole in the floor over its stairs, with rails round it, has to be clear.
   if (c.dungeon != null && style === 'station') throw new MapError('a station-style map has no dungeon to dig: take it away ("dungeon": null), and give it an airlock instead');
+  if (c.dungeon != null && style === 'bunker') throw new MapError('a bunker-style map has no dungeon to dig: take it away ("dungeon": null)');
   if (c.airlock != null && style !== 'station') throw new MapError('only a station-style map has an airlock');
   const dungeon = c.dungeon == null ? undefined : planDungeon(c.dungeon, bounds);
   if (dungeon) {
@@ -352,9 +357,9 @@ export function planMap(input: unknown): MapPlan {
     for (const [k, v] of Object.entries(c.palette)) if (typeof v !== 'string' || v.length > 40) throw new MapError(`palette.${k} should be a CSS color`);
   }
   const door = place(c.door, 'door');
-  // A station's walls: the way in, the airlock and the windows cut through them.
+  // A station's walls: the way in, the airlock and the windows cut through them (a bunker's: the way in).
   const airlock = c.airlock == null ? undefined : planAirlock(c.airlock, bounds);
-  const openings = style === 'station' ? wallOpenings(c, bounds, height, airlock) : undefined;
+  const openings = style !== 'castle' ? wallOpenings(c, bounds, height, airlock) : undefined;
   const spawn = c.spawn ? place(c.spawn, 'spawn') : { x: door.x, z: door.z, rotY: Math.atan2(-door.x, -door.z) };
   // Where people and workers stand has to be clear of what's in the way (the herald's own spot aside).
   const free = (x: number, z: number) => !rects.some(([x0, x1, z0, z1]) => x > x0 && x < x1 && z > z0 && z < z1) && !circles.some((o) => o !== heraldAt && Math.hypot(x - o[0], z - o[1]) < o[2]);

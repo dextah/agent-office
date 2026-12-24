@@ -2,9 +2,9 @@
 
 Back to the [README](../README.md).
 
-The office is one map the building can be. Under **⚙️ Settings → 🏢 Building → Map**, anyone can change it for everyone, on every floor: to the **🏰 Castle**, to the **🚀 Space station**, or to a map of your own. Everything that makes the office work comes along: the workers and their terminals, the issues and PR boards, the task queue and its agent, the services board, meetings, the merge gong, the budget and the limits. Workers keep their seats, since every map places the same seats (see [Seats](#seats)), so a map can change while they work.
+The office is one map the building can be. Under **⚙️ Settings → 🏢 Building → Map**, anyone can change it for everyone, on every floor: to the **🏰 Castle**, to the **🚀 Space station**, to the **🪖 Bunker**, or to a map of your own. Everything that makes the office work comes along: the workers and their terminals, the issues and PR boards, the task queue and its agent, the services board, meetings, the merge gong, the budget and the limits. Workers keep their seats, since every map places the same seats (see [Seats](#seats)), so a map can change while they work.
 
-The office has plenty of its own that a map doesn't (the elevator, the balcony, the rooftop bar, the lounge, the dog, pictures on the walls). On another map you go to another project from the floor list in the top-left corner (or **☰ → Floors**), and each project's hall is dressed in its own colors: the castle's banners and shields, the station's lines of light.
+The office has plenty of its own that a map doesn't (the elevator, the balcony, the rooftop bar, the lounge, the dog, pictures on the walls). On another map you go to another project from the floor list in the top-left corner (or **☰ → Floors**), and each project's hall is dressed in its own colors: the castle's banners and shields, the station's lines of light, the band painted round the bunker's walls.
 
 ## The castle
 
@@ -29,6 +29,17 @@ A long pressurised deck in orbit: white hull panels and dark plating, ribs overh
 - **The boards** are displays on the side walls (*Incoming signals* for issues, *Mission queue*, *Docking requests* for pull requests, *Subsystems* for services), a board agent at a console under each of the first three. The **briefing table**, aft on the starboard side, is the meeting room, with its display on a stand beside it. The merge gong is by the bridge, there's a drinks dispenser aft (the coffee), and a holo-table in the middle of the deck with the Earth turning over it.
 - **The airlock.** Send a worker home (**X**) and **Security**, on watch by the airlock in the starboard wall, comes for it, says its piece, waits while it packs its box, and marches it across the deck. The inner door slides up, it's shoved through, and the door comes down behind it: you can see it through the porthole, under the red lights. Then the outer hatch parts and it's blown out into space, tumbling, box and all. **Stand at one of the two big observation windows either side of the airlock to watch it go.** It doesn't come back: everyone ever ejected is still out there, adrift, each off on a heading of its own and turning over as it goes, quickly at first and slower by the hour, out to about 40 m. They waste away as the castle's prisoners do: thinner for an hour until the air's gone (☠️ on its name tag), then down to a skeleton (💀) over the next twelve. The latest 30 are still to be seen; the ones from before them have drifted out of sight. It's the same for workers that go home on their own when their pull request merges, ones another worker sends home, and ones the task queue sends home to make room; a meeting's workers still just walk out of the docking port. Each floor has its own, and it's the same list the castle's dungeon keeps (the project's `.agent-office/jail.json`): change the building from the station to the castle and the ones adrift are in the cells.
 
+## The bunker
+
+A command bunker deep underground: a low vault of poured concrete on steel ribs, heating pipes, a cable tray and a ventilation duct along the ceiling, caged lamps down the hall and fluorescent light over the boards, warning stripes along the foot of the walls, and steel shutters rolled down on whatever's in the stores. There are no windows, no weather and no time of day. Its look comes from the bunker in [Panzerplatte's fork](https://github.com/Panzerplatte/agent-office).
+
+- **The command desk.** At the far end, on a step up, under the plan of operations and the project's name: an officer's steel desk with your chair behind it. You arrive in it (if nobody else is sitting there), and **E** at it sits you back down.
+- **The line.** As in the castle, a worker that's done or waiting on you gets up and falls in before the desk, the one that has waited longest at the front, and from the chair **E**, **P**, **O** and **X** are for whoever's first in line.
+- **The Duty Officer** stands at your left. Speak to them (**E** by them, **K** from the chair) and say what a new worker should do: it runs off to the first free seat. A worker the task queue sends comes in past the blast door.
+- **The workbenches.** Two long plank workbenches down each side of the hall, where the workers sit at their laptops. The seats toward the middle fill first.
+- **The boards** are displays in steel cases on the side walls (*Field reports* for issues, *Standing orders* for the queue, *Awaiting clearance* for pull requests, *Generators* for services), a board agent at a lectern beside each of the first three. The **war room**, by the door on the east side, is the meeting room: a round map table with folding chairs, its board on an easel. The merge gong is by the command desk, and the field kitchen on the west wall has the coffee.
+- **The blast door.** The one way in, under the neon sign: riveted steel that goes up into the wall for anyone who comes up to it, and down again behind them. Send a worker home (**X**) and the **Sentry**, on watch by the door, comes for it, has a word while it packs its box, and marches it out through the door and up the tunnel to the surface. Nobody's kept: there's no dungeon here, and no airlock.
+
 ## Maps of your own
 
 A map is plain JSON. Put a file in the office's `.agent-office/maps/` folder: `~/agent-office/.agent-office/maps/` for an office started without a project, or `<dir>/.agent-office/maps/` for `agent-office <dir>`. It's read whenever someone opens ⚙️ Settings or joins, so there's nothing to restart: open Settings and it's in the list. A map that won't load is listed with why.
@@ -46,7 +57,7 @@ The easy way is to start from the castle and change only what you want. This one
 }
 ```
 
-`extends` fills in everything you leave out from the map you name. Objects are merged key by key (so `boards.issues.z` changes one number of one board), and lists replace the whole list (give `tables` or `props` and they're all yours). `null` takes away one of the optional parts (`"herald": null`: no Hand of the King). A map can extend another map of your own, a few deep. The office itself is built in code, so it can't be extended; extend `castle` or `station` instead.
+`extends` fills in everything you leave out from the map you name. Objects are merged key by key (so `boards.issues.z` changes one number of one board), and lists replace the whole list (give `tables` or `props` and they're all yours). `null` takes away one of the optional parts (`"herald": null`: no Hand of the King). A map can extend another map of your own, a few deep. The office itself is built in code, so it can't be extended; extend `castle`, `station` or `bunker` instead.
 
 The station works the same way. This one has a quieter crew: no First Officer, a shorter line, and Security politer about it.
 
@@ -71,7 +82,7 @@ The station works the same way. This one has a quieter crew: no First Officer, a
 }
 ```
 
-To change the lists (move a pillar, resize the hall and everything in it), start from a copy of the whole map instead: [`docs/maps/castle.json`](maps/castle.json) is the castle, as a map of your own called *My castle*, and [`docs/maps/station.json`](maps/station.json) the station, as *My station*. Copy one into the folder and it's in Settings; change what you like from there.
+To change the lists (move a pillar, resize the hall and everything in it), start from a copy of the whole map instead: [`docs/maps/castle.json`](maps/castle.json) is the castle, as a map of your own called *My castle*, [`docs/maps/station.json`](maps/station.json) the station, as *My station*, and [`docs/maps/bunker.json`](maps/bunker.json) the bunker, as *My bunker*. Copy one into the folder and it's in Settings; change what you like from there.
 
 Or write one from nothing. This is about the least a map can be: a hall, a door, tables to seat 32, the board agents, a meeting table and the four boards. Everything else (the throne, the line, the herald, the props) is optional:
 
@@ -119,7 +130,7 @@ A map that won't load (bad JSON, something outside the hall, too few seats, a pr
 | `id` | Lowercase letters, digits and dashes, up to 40. The building's pick is saved by it. **Required.** |
 | `name`, `icon`, `description` | What Settings shows. `name` is **required**. |
 | `extends` | Another map's `id` to start from. |
-| `style` | Which builder puts it up: `"castle"` (a stone hall) or `"station"` (a space station). Each has props of its own (see [Props](#props)); a castle can have a dungeon, a station an airlock. **Required.** |
+| `style` | Which builder puts it up: `"castle"` (a stone hall), `"station"` (a space station) or `"bunker"` (a concrete vault underground). Each has props of its own (see [Props](#props)); a castle can have a dungeon, a station an airlock, a bunker neither. **Required.** |
 | `hall` | `{ width, length, height }`: the room (8 to 110 m either way), and how high its walls are (4 to 40 m). **Required.** |
 | `spawn` | `{ x, z, rotY }`: where you stand when you arrive and the throne's taken. Without it, at the door, facing the middle. |
 | `door` | `{ x, z }`: just inside the way in and out. The doorway goes in the nearest wall; workers come in and go home through it. **Required.** |
@@ -132,7 +143,7 @@ A map that won't load (bad JSON, something outside the hall, too few seats, a pr
 | `boards` | `{ issues, queue, pulls, services }`, each `{ x, y, z, rotY, width, height, label? }`: the boards on the walls, `rotY` the way each faces. **Required.** |
 | `props` | `[{ kind, x, z, … }]`: everything else, from the list below. |
 | `agents` | `{ outfit: "peasant" \| "none", ageMinutes }`: how the workers dress, and how many minutes of work until they look spent (`0`, the default: never). |
-| `palette` | CSS colors: a castle's `{ stone, floor, carpet, wood, trim }`, a station's `{ hull, deck, panel, metal, glow }`. The castle's banners and shields, and the station's lines of light, take each floor's own color. |
+| `palette` | CSS colors: a castle's `{ stone, floor, carpet, wood, trim }`, a station's `{ hull, deck, panel, metal, glow }`, a bunker's `{ concrete, floor, steel, wood, hazard }`. The castle's banners and shields, the station's lines of light and the band round the bunker's walls take each floor's own color. |
 | `dungeon` | A dungeon under the hall, on a castle: see [The dungeon](#the-dungeon). Optional (`null` takes the castle's away). |
 | `airlock` | An airlock in a wall, on a station: see [The airlock](#the-airlock). Optional (`null` takes the station's away, and its `sendHome` has to go with it). |
 | `sendHome` | What happens to a worker sent home: see [Sending workers home](#sending-workers-home). Without it (or `null`), it packs up and walks out of the door. |
@@ -183,6 +194,33 @@ A station's:
 | `table` | A console table with nothing to sit at, `width` by `length`. |
 
 Give a `lamp` `"light": true` and it lights the deck for real (the first six do; the rest glow).
+
+A bunker's:
+
+| `kind` | What it is |
+| --- | --- |
+| `rib` | A steel rib across the hall at `z`, up round the vault from one long wall to the other. |
+| `lamp` | A bulb in a wire cage, hanging from the ceiling at `y`. |
+| `tube` | A pair of fluorescent tubes, `length` long along `rotY`, hanging at `y`. |
+| `pipes`, `tray`, `duct` | Two pipes, a tray of cables or a ventilation duct along the ceiling at `y`, `length` along `rotY`. |
+| `fan` | A fan turning in a wall, its middle at `y`, facing `rotY`. |
+| `shutter` | A steel shutter rolled down on a wall, from `y` up, `width` by `height`, facing `rotY`. |
+| `line` | A line painted on the floor, `length` along `rotY`, in `color`. |
+| `hazard` | Warning stripes painted on the floor, `width` by `length` along `rotY`. |
+| `neon` | A neon sign on a wall, its middle at `y`, saying `text` (up to 9 letters; `BUNKER` unless you say). |
+| `sign` | A yellow warning sign on a wall, its middle at `y`, saying `text` (a `/` starts a new line). |
+| `map` | A plan of operations on a wall, its middle at `y`, `width` by `height`. |
+| `sandbags` | A wall of sandbags, `width` long and `height` high. |
+| `crates`, `drum`, `jerrycans`, `tins` | Supply crates, an oil drum (in `color`), a pair of jerrycans, a stack of steel tins. |
+| `extinguisher` | A fire point. |
+| `workbench` | A workbench against a wall, a board of tools over it. |
+| `radio` | A field radio on a crate. |
+| `gong` | The merge gong (one at most). |
+| `stove` | A camp stove with a pot on: **E** for a mug that perks you up, like the office's coffee. |
+| `desk` | An officer's steel desk, `width` wide, its sitter behind it (away from `rotY`). |
+| `table` | A workbench with nothing to sit at, `width` by `length`. |
+
+Give a `lamp` `"light": true` and it lights the hall for real (the first eight do; the rest glow).
 
 ### The dungeon
 
@@ -263,17 +301,18 @@ A map without a dungeon can still have a script: a guard who walks each worker t
 
 ### What it can't do (yet)
 
-- A castle's arches only join pillars in a row along z, and its roof's trusses run across x, as a station's ribs do: a hall is long along z.
-- To resize the castle or the station, change its props too: `extends` can't move a list's items one by one, so start from [`castle.json`](maps/castle.json) or [`station.json`](maps/station.json).
-- The workers' looks are the office's or the peasant's. They work at tomes in a castle, and at laptops on a station.
-- A station has one airlock and no dungeon, a castle a dungeon and no airlock.
+- A castle's arches only join pillars in a row along z, and its roof's trusses run across x, as a station's and a bunker's ribs do, and a bunker's vault springs from the walls along z: a hall is long along z.
+- To resize the castle, the station or the bunker, change its props too: `extends` can't move a list's items one by one, so start from [`castle.json`](maps/castle.json), [`station.json`](maps/station.json) or [`bunker.json`](maps/bunker.json).
+- The workers' looks are the office's or the peasant's. They work at tomes in a castle, and at laptops on a station or in a bunker.
+- A station has one airlock and no dungeon, a castle a dungeon and no airlock, and a bunker neither: its workers go home through the door.
 - What's outside a station's windows (the Earth, the Moon, the planets and where the Sun is) is the same for every station.
 
 ## Adding to the code
 
-- **The model** is in [`src/shared/maps/`](../src/shared/maps): `types.ts` is the schema, `index.ts` checks a config and works out its plan (every seat, the line, the tables and the meeting table with what was left out filled in, the boards and what's in the way for walking round), `props.ts` has the castle's props, the floor each takes and how high it reaches (`station-props.ts`, the station's), and `castle.ts` and `station.ts` are the castle and the station ([`docs/maps/castle.json`](maps/castle.json) and [`station.json`](maps/station.json) are written from them: `UPDATE_CASTLE_JSON=1 node --import tsx --test tests/maps.test.ts`). The server keeps the building's pick in `.agent-office/map.json` ([`src/server/maps.ts`](../src/server/maps.ts)) and checks where people sit against the map.
-- **A new prop kind** is its name in its style's kinds (`PROP_KINDS` in `props.ts` for a castle, `STATION_PROP_KINDS` in `station-props.ts` for a station), the floor it takes and how high it reaches beside them, and how it looks in the style's builder's `PROPS` table ([`src/client/world/castle/props.ts`](../src/client/world/castle/props.ts), [`src/client/world/station/props.ts`](../src/client/world/station/props.ts)), which won't compile without it.
+- **The model** is in [`src/shared/maps/`](../src/shared/maps): `types.ts` is the schema, `index.ts` checks a config and works out its plan (every seat, the line, the tables and the meeting table with what was left out filled in, the boards and what's in the way for walking round), `props.ts` has the castle's props, the floor each takes and how high it reaches (`station-props.ts`, the station's; `bunker-props.ts`, the bunker's), and `castle.ts`, `station.ts` and `bunker.ts` are the castle, the station and the bunker ([`docs/maps/castle.json`](maps/castle.json), [`station.json`](maps/station.json) and [`bunker.json`](maps/bunker.json) are written from them: `UPDATE_CASTLE_JSON=1 node --import tsx --test tests/maps.test.ts`). The server keeps the building's pick in `.agent-office/map.json` ([`src/server/maps.ts`](../src/server/maps.ts)) and checks where people sit against the map.
+- **A new prop kind** is its name in its style's kinds (`PROP_KINDS` in `props.ts` for a castle, `STATION_PROP_KINDS` in `station-props.ts` for a station, `BUNKER_PROP_KINDS` in `bunker-props.ts` for a bunker), the floor it takes and how high it reaches beside them, and how it looks in the style's builder's `PROPS` table ([`src/client/world/castle/props.ts`](../src/client/world/castle/props.ts), [`src/client/world/station/props.ts`](../src/client/world/station/props.ts), [`src/client/world/bunker/props.ts`](../src/client/world/bunker/props.ts)), which won't compile without it.
 - **The station** is built in [`src/client/world/station/`](../src/client/world/station): `shell.ts` (the deck, the hull and what's cut through it, from the plan's `openings`), `airlock.ts`, `seats.ts`, `boards.ts`, `props.ts`, `people.ts`, and `space.ts` with `planets.ts` for what's outside. Space is drawn first, behind everything and without depth, and rides along with your eye; a curtain round it hides the office's own sky.
+- **The bunker** is built in [`src/client/world/bunker/`](../src/client/world/bunker): `shell.ts` (the slab, the walls, the vault and the blast door), `overhead.ts` (ribs, pipes, lamps), `seats.ts`, `boards.ts`, `people.ts`, `props.ts` with `clutter.ts`, `workshop.ts` and `signs.ts`, and `textures.ts` for the pictures on it all. The look is ported from Panzerplatte's fork.
 - **A new style** is its name in `MAP_STYLES`, its props in `STYLE_PROPS` (`shared/maps/index.ts`), and a builder in [`src/client/world/styles.ts`](../src/client/world/styles.ts) that turns a plan into a `World` ([`src/client/world/world.ts`](../src/client/world/world.ts)): a scene group, colliders, what can be used, a view for every seat, the four boards, a walk grid, the ways in and out, its room (wall thickness, roofed or not), and optionally a gong, the meeting's board, a herald, a dungeon or an airlock, how it sounds, how it's lit (`mood`) and `dispose`. [`src/client/core/worlds.ts`](../src/client/core/worlds.ts), which puts it up, needs nothing else. The plan puts the seats, lecterns, meeting chairs and throne where the castle's furniture has them (a bench 0.85 m out from each place at a table, and so on), and that's what the workers walk round, so a new style builds its furniture there.
 - **Workers walking about** (lining up, coming back, running to their seats) is [`src/client/world/court.ts`](../src/client/world/court.ts), for any map other than the office.
 - **The dungeon and sending workers home**: [`src/shared/maps/dungeon.ts`](../src/shared/maps/dungeon.ts) checks a map's `dungeon` and `sendHome`, works out the vault, the stairs and the cells' seats, how far a prisoner has wasted away (`wasting`) and the way between the hall and the dungeon (`levelRoute`). The client builds it in [`src/client/world/dungeon.ts`](../src/client/world/dungeon.ts), acts a script out in [`src/client/features/workers/sendhome.ts`](../src/client/features/workers/sendhome.ts) and shows the prisoners in [`src/client/features/workers/jail.ts`](../src/client/features/workers/jail.ts); the server keeps each floor's prisoners in `.agent-office/jail.json` ([`src/server/jail.ts`](../src/server/jail.ts)) and hands them out with the `worker.remove` that took them away. **A new kind of step** is its name in `SEND_HOME_STEPS`, its checking in `planSendHome`, and its `begin` and `tick` in `features/workers/sendhome.ts`; one with much to act out has a file of its own beside it (`lockup.ts` for `jail`, `eject.ts` for `eject`).

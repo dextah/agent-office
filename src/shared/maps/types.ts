@@ -5,15 +5,15 @@ import type { Bounds, Obstacles, Pt, Rect } from '../nav.js';
  * Maps: what the building looks like inside. The office (world/office/) is built in code and is
  * the default; any other map is plain data, a MapConfig, which planMap (./index.ts) checks and turns
  * into a MapPlan, and a builder for its `style` (the castle's is world/castle/, the station's
- * world/station/) puts up. A config can come from this folder (the built-in ones, ./castle.ts and
- * ./station.ts) or from a JSON file in the office's `.agent-office/maps/` (see docs/maps.md). Every
+ * world/station/, the bunker's world/bunker/) puts up. A config can come from this folder (the
+ * built-in ones, ./castle.ts, ./station.ts and ./bunker.ts) or from a JSON file in the office's `.agent-office/maps/` (see docs/maps.md). Every
  * map places the same seats (the desks, the overflow seats, the board agents' kiosks and the meeting
  * chairs, by id), so workers, the queue and meetings work the same on any of them, and a worker keeps
  * its seat when the building changes maps.
  */
 
 /** The styles there's a builder for (the client's world/styles.ts): a map's `style` is one of them. */
-export const MAP_STYLES = ['castle', 'station'] as const;
+export const MAP_STYLES = ['castle', 'station', 'bunker'] as const;
 export type MapStyle = (typeof MAP_STYLES)[number];
 
 /** The boards on the walls. */
@@ -72,6 +72,8 @@ export interface PropConfig {
   height?: number;
   length?: number;
   color?: string;
+  /** What it says (a bunker's signs). */
+  text?: string;
   /** A torch or a brazier that lights the room (a few at most: see MAX_LIGHTS). */
   light?: boolean;
 }
@@ -162,8 +164,8 @@ export interface SendHomeConfig {
   rotHours?: number;
 }
 
-/** The colors a map's `palette` can give: a castle's, then a station's. */
-export type PaletteKey = 'stone' | 'floor' | 'carpet' | 'wood' | 'trim' | 'hull' | 'deck' | 'panel' | 'metal' | 'glow';
+/** The colors a map's `palette` can give: a castle's, then a station's, then a bunker's own (its floor and wood are as a castle's). */
+export type PaletteKey = 'stone' | 'floor' | 'carpet' | 'wood' | 'trim' | 'hull' | 'deck' | 'panel' | 'metal' | 'glow' | 'concrete' | 'steel' | 'hazard';
 
 /** What a map is made of: see docs/maps.md for what each part does and how to write one. */
 export interface MapConfig {
@@ -175,7 +177,7 @@ export interface MapConfig {
   description?: string;
   /** Another map's id to start from: everything given here replaces its part (objects are merged, lists replaced). */
   extends?: string;
-  /** Which builder puts it up: 'castle' or 'station' (see MAP_STYLES). */
+  /** Which builder puts it up: 'castle', 'station' or 'bunker' (see MAP_STYLES). */
   style: string;
   /** The room: x from -width/2 to width/2, z from -length/2 to length/2, walls `height` high. */
   hall: { width: number; length: number; height: number };
@@ -201,7 +203,7 @@ export interface MapConfig {
   agents?: { outfit?: 'peasant' | 'none'; ageMinutes?: number };
   /**
    * Colors, as CSS colors: a castle's stone, floor, carpet, wood and trim; a station's hull, deck,
-   * panel, metal and glow.
+   * panel, metal and glow; a bunker's concrete, floor, steel, wood and hazard.
    */
   palette?: Partial<Record<PaletteKey, string>>;
   /** A dungeon under the hall, with cells to lock workers up in (a castle's). */
@@ -261,7 +263,7 @@ export interface MapPlan {
   dungeon?: DungeonPlan;
   /** The airlock in one of the hall's walls, worked out (see ./airlock.ts). */
   airlock?: AirlockPlan;
-  /** What's cut through the hall's walls, wall by wall (see ./airlock.ts): the way in, the airlock and the windows. */
+  /** What's cut through a station's or a bunker's walls, wall by wall (see ./airlock.ts): the way in, the airlock and the windows. */
   openings?: WallOpening[];
   /** What happens to a worker sent home, checked (see ./dungeon.ts): none, and it walks out of the door. */
   sendHome?: SendHomePlan;
