@@ -1,7 +1,8 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { DESK_BY_ID, FLOOR, KIOSK, type DeskDef } from '../shared/layout.js';
-import { DOG_BREEDS, DOG_COATS, cleanDogName, dogAt, dogDefaults, legSeconds, type DogAct, type DogBreed, type DogState } from '../shared/dog.js';
+import { DOG_COATS, cleanDogName, dogAt, dogDefaults, legSeconds, type DogAct, type DogState } from '../shared/dog.js';
+import { knownPet, type PetKind } from '../shared/pets.js';
 import { deskPoint, nearestWalkable, route, walkable, type Pt } from '../shared/nav.js';
 import type { PeerInfo, WorkerInfo } from '../shared/protocol.js';
 
@@ -55,7 +56,7 @@ type Leg = Omit<DogState, 'name' | 'coat' | 'breed' | 'elapsed'> & { start: numb
 export class Dog {
   private name: string;
   private coat: number;
-  private breed: DogBreed;
+  private breed: PetKind;
   private readonly fallbackName: string;
   private readonly file: string;
   private leg: Leg;
@@ -99,6 +100,11 @@ export class Dog {
   here(): Pt {
     const p = dogAt(this.leg, (Date.now() - this.leg.start) / 1000);
     return [p.x, p.z];
+  }
+
+  /** What it is: a dog's breed, or the cat girl. */
+  get kind(): PetKind {
+    return this.breed;
   }
 
   get dogName(): string {
@@ -156,9 +162,9 @@ export class Dog {
     return this.name;
   }
 
-  /** Makes it another breed, for everyone on the floor; undefined when there's no such breed. */
-  setBreed(raw: unknown): DogBreed | undefined {
-    const breed = DOG_BREEDS.find((b) => b === raw);
+  /** Makes it another breed, or the cat girl, for everyone on the floor; undefined when there's no such pet. */
+  setBreed(raw: unknown): PetKind | undefined {
+    const breed = knownPet(raw);
     if (!breed) return undefined;
     this.breed = breed;
     this.save();
@@ -188,13 +194,13 @@ export class Dog {
     clearTimeout(this.timer);
   }
 
-  private load(): { name?: string; breed?: DogBreed; coat?: number } {
+  private load(): { name?: string; breed?: PetKind; coat?: number } {
     if (!existsSync(this.file)) return {};
     try {
       const saved = JSON.parse(readFileSync(this.file, 'utf8')) as { name?: unknown; breed?: unknown; coat?: unknown };
       return {
         name: typeof saved.name === 'string' ? cleanDogName(saved.name) || undefined : undefined,
-        breed: DOG_BREEDS.find((b) => b === saved.breed),
+        breed: knownPet(saved.breed),
         coat: Number.isInteger(saved.coat) && (saved.coat as number) >= 0 && (saved.coat as number) < DOG_COATS.length ? (saved.coat as number) : undefined,
       };
     } catch {

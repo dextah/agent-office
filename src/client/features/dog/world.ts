@@ -1,26 +1,12 @@
 import * as THREE from 'three';
-import { BARK_EVERY_S, BARK_FOR_S, DOG_COATS, dogAt, dogBreed, legSeconds, type DogAct, type DogBreed, type DogState } from '../../../shared/dog';
+import { DOG_COATS, dogBreed, type DogBreed, type DogState } from '../../../shared/dog';
 import type { Theme } from '../../../shared/protocol';
+import { FloorPet, type Act } from './pet';
+import { DOG_VOICE, type PetSounds } from './voice';
 import { paintCoat } from './coat';
 import { dogAntlers, dogBatWings, dogRedNose, dogScarf, dogWitchHat } from '../../world/costumes';
 import { loadModel, type Model } from '../../world/models';
-import type { Interactable } from '../../world/types';
-import { disposeSprite, textSprite, toon, toonUnique } from '../../world/toon';
-
-export interface DogSounds {
-  bark(x: number, z: number, times: number): void;
-  /** A happy little yip, when someone pets it. */
-  yip(x: number, z: number): void;
-}
-
-/** What it's doing, as its clips have it: one of its acts, or on its way there at a trot or, in a hurry, a gallop. */
-type Act = DogAct | 'walk' | 'run';
-
-/**
- * Meters a second from which it gallops rather than trots. The server trots it at 1.3 and has it keep up
- * with someone at 1.8 or 2.7, or run at 3.4; trotting at 1.8 its legs would be a blur.
- */
-const RUN_FROM = 1.6;
+import { toon, toonUnique } from '../../world/toon';
 
 /**
  * Meters a second that the walk and run clips carry it at their own pace, whatever its breed (a short-legged
@@ -136,11 +122,7 @@ interface Rig {
  * animated in Blender (dog-<breed>.glb, see models.ts) with the same rig, and loads the first time a floor
  * has one; the woof, the panting, blinking and dressing up are done here.
  */
-export class Dog {
-  readonly root = new THREE.Group();
-  readonly interactable: Interactable = { kind: 'dog', x: 0, z: 0, radius: 1.5 };
-  /** Holds the model, and lifts it off the floor for the little hop it gives with a woof. */
-  private body = new THREE.Group();
+export class Dog extends FloorPet {
   /** The model, once it's loaded; until then there's only its name tag and bubbles. */
   private rig: Rig | null = null;
   /** The breed it last synced as, whose model it has on or is loading. */
@@ -155,38 +137,20 @@ export class Dog {
   readonly firstReady = new Promise<void>((resolve) => (this.firstIn = resolve));
   private coatMats: [THREE.MeshToonMaterial, THREE.MeshToonMaterial, THREE.MeshToonMaterial];
   private coat = -1;
-  private tag: THREE.Sprite | null = null;
-  private tagName = '';
-  private bubble: { sprite: THREE.Sprite; kind: string; until: number } | null = null;
 
-  private state: DogState | null = null;
-  /** performance.now() when the current leg began. */
-  private start = 0;
-  private arriveAt = 0;
-  private nextBark = 0;
-  private barks = 0;
   /** How far it has sunk toward the floor (see Rig.drop) and how open its eyes are, easing toward what it's doing. */
   private drop = 0;
   private eyes = 1;
-  /** Seconds since the last woof, for the jaw and the hop. */
-  private woofT = 9;
-  private t = 0;
-  private placed = false;
   /** Dressed up for a holiday (see setCostume): what it's wearing, its bat wings, and Rudolph's nose. */
   private costume: Theme | null = null;
   private outfit: THREE.Object3D[] = [];
   private wings: THREE.Object3D[] = [];
   private rudolph: THREE.MeshToonMaterial | null = null;
 
-  constructor(
-    private sounds: DogSounds,
-    /** Someone already has this worker's terminal open, so there's no one to bark for. */
-    private hushed: (workerId: string) => boolean,
-  ) {
+  /** `hushed`: someone already has this worker's terminal open, so there's no one to bark for. */
+  constructor(sounds: PetSounds, hushed: (workerId: string) => boolean) {
+    super(DOG_VOICE, sounds, hushed);
     this.coatMats = [toonUnique(DOG_COATS[0][0]), toonUnique(DOG_COATS[0][1]), toonUnique(DOG_COATS[0][2])];
-    this.root.add(this.body);
-    this.root.visible = false;
-    this.root.userData.interact = this.interactable;
   }
 
   /**
@@ -213,105 +177,12 @@ export class Dog {
     this.dress();
   }
 
-  /** Nothing to pet in a building without floors. */
-  get interactables(): Interactable[] {
-    return this.state ? [this.interactable] : [];
-  }
-
-  get name(): string {
-    return this.state?.name ?? '';
-  }
-
-  /** A new leg of its day from the server; `start` is when it began, on performance.now()'s clock. */
-  sync(state: DogState | null, start: number) {
-    this.state = state;
-    this.start = start;
-    this.root.visible = !!state;
-    if (!state) {
-      this.placed = false;
-      this.firstIn();
-      return;
-    }
-    // Another floor's dog (someone took the elevator): its breed's model, once that's in.
+  /** Its breed's model, once that's in (another floor's dog, when someone took the elevator), and its coat. */
+  protected look(state: DogState | null) {
+    if (!state) return this.firstIn();
     const breed = dogBreed(state.breed);
     if (breed !== this.wants) this.wear(breed);
     if (state.coat !== this.coat) paintCoat(this.coatMats, (this.coat = state.coat));
-    if (state.name !== this.tagName) this.setTag(state.name);
-    this.arriveAt = start + legSeconds(state) * 1000;
-    // The next woof on its schedule (a page opened halfway through picks up where it's at).
-    const since = (performance.now() - this.arriveAt) / 1000;
-    const k = since <= 0.3 ? 0 : Math.ceil(since / BARK_EVERY_S);
-    this.nextBark = this.arriveAt + k * BARK_EVERY_S * 1000;
-    this.barks = k;
-    // Just petted (not a pat from before this page loaded).
-    if (state.act === 'wag' && state.petBy && performance.now() - start < 1000) {
-      const p = dogAt(state, 0);
-      this.sounds.yip(p.x, p.z);
-      this.say('wag', '❤️', 2.2);
-    }
-  }
-
-  /** What it's up to, for the hint bar: "napping under Ada's desk". */
-  doing(workerName: (id: string) => string | undefined, personName: (id: string) => string | undefined): string {
-    const s = this.state;
-    if (!s) return '';
-    const moving = performance.now() < this.arriveAt;
-    const w = s.workerId ? (workerName(s.workerId) ?? 'a worker') : 'a worker';
-    if (s.following) return `following ${personName(s.following) ?? 'someone'}`;
-    switch (s.act) {
-      case 'bark':
-        return moving ? `running to ${w}, who needs input` : `barking at ${w}: needs input`;
-      case 'nap':
-        return moving ? 'off for a nap' : `napping under ${w}'s desk`;
-      case 'wag':
-        return s.petBy ? `wagging at ${s.petBy}` : 'wagging';
-      case 'lie':
-        return moving ? 'trotting to the lounge' : 'lounging';
-      case 'sniff':
-        return moving ? 'trotting about' : 'sniffing around';
-      case 'sit':
-        return 'sitting';
-      default:
-        return '';
-    }
-  }
-
-  update(dt: number) {
-    const s = this.state;
-    if (!s) return;
-    this.t += dt;
-    const now = performance.now();
-    const at = dogAt(s, (now - this.start) / 1000);
-    const pos = this.root.position;
-    // Somewhere new (just synced, or a floor away): straight there, already doing whatever it's doing.
-    const jump = !this.placed || Math.hypot(pos.x - at.x, pos.z - at.z) > 3;
-    if (jump) {
-      pos.set(at.x, 0, at.z);
-      this.root.rotation.y = at.heading;
-      this.placed = true;
-    } else {
-      const k = 1 - Math.exp(-dt * 12);
-      pos.x += (at.x - pos.x) * k;
-      pos.z += (at.z - pos.z) * k;
-      let turn = at.heading - this.root.rotation.y;
-      turn = Math.atan2(Math.sin(turn), Math.cos(turn));
-      this.root.rotation.y += turn * (1 - Math.exp(-dt * 9));
-    }
-    this.interactable.x = pos.x;
-    this.interactable.z = pos.z;
-
-    // Woof, on schedule, while nobody's seeing to the worker yet.
-    if (!at.moving && s.act === 'bark' && s.workerId && now >= this.nextBark && now - this.arriveAt < BARK_FOR_S * 1000) {
-      if (!this.hushed(s.workerId)) {
-        this.sounds.bark(at.x, at.z, this.barks === 0 ? 3 : 2);
-        this.woofT = 0;
-        this.say('woof', this.barks === 0 ? 'Woof! Woof! Woof!' : 'Woof! Woof!', 1.4);
-      }
-      this.barks++;
-      this.nextBark = this.arriveAt + this.barks * BARK_EVERY_S * 1000;
-    }
-    this.woofT += dt;
-    this.animate(dt, at.moving ? (s.speed >= RUN_FROM ? 'run' : 'walk') : s.act, at.moving ? s.speed : 0, jump);
   }
 
   // ---- The model ----------------------------------------------------------------------------------
@@ -455,39 +326,14 @@ export class Dog {
     for (const n of rig.nose) n.visible = theme !== 'christmas';
   }
 
-  private setTag(name: string) {
-    this.tagName = name;
-    if (this.tag) {
-      this.root.remove(this.tag);
-      disposeSprite(this.tag);
-    }
-    this.tag = textSprite(`🐶 ${name}`, { bg: '#fffaf3', size: 30 });
-    this.tag.position.y = (this.rig?.top ?? PUP_TOP) + TAG_OVER;
-    this.root.add(this.tag);
-  }
-
-  /** A bubble over its head for a moment: "Woof!", ❤️, 💤. */
-  private say(kind: string, text: string, seconds: number) {
-    if (this.bubble?.kind === kind && this.bubble.sprite.userData.text === text) {
-      this.bubble.until = this.t + seconds;
-      return;
-    }
-    this.hush();
-    const sprite = textSprite(text, { bg: kind === 'woof' ? '#ffd6e0' : '#ffffff', size: 34 });
-    sprite.userData.text = text;
-    this.root.add(sprite);
-    this.bubble = { sprite, kind, until: this.t + seconds };
-  }
-
-  private hush() {
-    if (!this.bubble) return;
-    this.root.remove(this.bubble.sprite);
-    disposeSprite(this.bubble.sprite);
-    this.bubble = null;
+  /** The tag sinks with it a little less than its bubbles do (see Rig.drop). */
+  protected heights() {
+    const top = this.rig?.top ?? PUP_TOP;
+    return { tag: top + TAG_OVER - this.drop * 0.8, bubble: top + BUBBLE_OVER - this.drop };
   }
 
   /** `snap`: it's just been put somewhere, so there's nothing to ease or fade from. */
-  private animate(dt: number, act: Act, speed: number, snap: boolean) {
+  protected animate(dt: number, act: Act, speed: number, snap: boolean) {
     const rig = this.rig;
     const k = snap ? 1 : 1 - Math.exp(-dt * 7);
     this.drop += ((rig?.drop[act] ?? 0) - this.drop) * k;
@@ -496,13 +342,13 @@ export class Dog {
     const moving = act === 'walk' || act === 'run';
 
     // A little hop with each woof.
-    this.body.position.y = this.woofT < 0.25 ? Math.sin((this.woofT / 0.25) * Math.PI) * 0.05 : 0;
+    this.body.position.y = this.callT < 0.25 ? Math.sin((this.callT / 0.25) * Math.PI) * 0.05 : 0;
     if (rig) {
       this.play(rig, dt, act, speed, snap);
       // The clips hold the jaw and eyes still, and the mixer only writes what changed since the last
       // frame, so they're set from rest every frame rather than turned from wherever they were.
       // Jaw: snaps open on a woof, hangs open panting when it's happy or after a run, shut asleep.
-      const woof = this.woofT < 0.35 ? Math.sin((this.woofT / 0.35) * Math.PI) : 0;
+      const woof = this.callT < 0.35 ? Math.sin((this.callT / 0.35) * Math.PI) : 0;
       const pant = act === 'wag' || act === 'sit' || moving ? 0.25 + Math.sin(t * 14) * 0.08 : 0;
       rig.jaw.bone.quaternion.copy(rig.jaw.rest);
       rig.jaw.bone.rotateX(Math.max(woof * 0.6, pant));
@@ -519,19 +365,6 @@ export class Dog {
       w.rotation.y = sx * 0.25;
     });
     if (this.rudolph) this.rudolph.emissiveIntensity = 0.7 + Math.sin(t * 3) * 0.3;
-
-    // Bubbles: 💤 while it naps, gone when it's up.
-    const top = rig?.top ?? PUP_TOP;
-    if (act === 'nap' && !this.bubble) this.say('nap', '💤', 1e9);
-    if (this.bubble) {
-      const b = this.bubble;
-      if ((b.kind === 'nap' && act !== 'nap') || this.t > b.until) this.hush();
-      else {
-        const rise = b.kind === 'wag' ? (1 - (b.until - this.t) / 2.2) * 0.35 : Math.sin(t * 2) * 0.03;
-        b.sprite.position.y = top + BUBBLE_OVER - this.drop + rise;
-      }
-    }
-    if (this.tag) this.tag.position.y = top + TAG_OVER - this.drop * 0.8;
   }
 
   /** Fades toward the clip for what it's doing (or straight to it with `snap`), then poses the model. */
