@@ -27,7 +27,7 @@ They're in `core/registry.ts`, and each is a field of `ctx`. Every registration 
 | `ctx.interactions` | What each kind of thing you can use does: `define(kind, { reach, hint, use })`, once per kind. |
 | `ctx.view` | What what you're doing does to your view each frame: something you hold on to, the field of view, covering the screen, or a filter (the drunk vision). |
 | `ctx.windowOpened` | What lets go when a window opens (a shot being wound up, the emote wheel). |
-| `ctx.usables` | Things to use that aren't part of the building and move about (the pictures, the dog, the ball): what each has to use, and what the aim can land on. |
+| `ctx.usables` | Things to use that aren't part of the building and move about (the pictures, the dog, the ball): what each has to use, and what the aim can land on. They're only there in the office, unless they say `everywhere` (the floor's pet), for every map. |
 
 `tests/client-registry.test.ts` pins how each one orders and dispatches.
 
@@ -57,7 +57,7 @@ They're in `core/registry.ts`, and each is a field of `ctx`. Every registration 
 - **`providers/`** holds one adapter per agent CLI (see [Adding an agent provider](#adding-an-agent-provider)).
 - **`tunnel/`** is `agent-office tunnel`, the one part that runs on someone's own computer instead of the office's: it asks the office for the workers' web servers (`/api/services`, in `http/routes/services.ts`) and listens on each one's port there. It imports nothing from the office but what the two say to each other (`tunnel/wire.ts`) and the cookie's name.
 
-The rest of `src/server/` is a module per service or per thing a floor keeps (`dog.ts`, `jukebox.ts`, `queue.ts`, `meetings.ts`), made by the office or by each `Floor` (`floor.ts`).
+The rest of `src/server/` is a module per service or per thing a floor keeps (`dog.ts`, with where it goes on each map in `dog-ground.ts`, `jukebox.ts`, `queue.ts`, `meetings.ts`), made by the office or by each `Floor` (`floor.ts`).
 
 ## Shared
 

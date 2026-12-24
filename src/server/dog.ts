@@ -1,22 +1,14 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { DESK_BY_ID, FLOOR, KIOSK, type DeskDef } from '../shared/layout.js';
+import { DESK_BY_ID, type DeskDef } from '../shared/layout.js';
 import { DOG_COATS, cleanDogName, dogAt, dogDefaults, legSeconds, type DogAct, type DogState } from '../shared/dog.js';
 import { knownPet, type PetKind } from '../shared/pets.js';
-import { deskPoint, nearestWalkable, route, walkable, type Pt } from '../shared/nav.js';
+import type { MapPlan } from '../shared/maps/index.js';
+import { deskPoint, type Pt } from '../shared/nav.js';
 import type { PeerInfo, WorkerInfo } from '../shared/protocol.js';
+import { mapGround, officeGround, toward, type Ground } from './dog-ground.js';
 
 // ---- Its day ------------------------------------------------------------------------------------
-
-/** Spots on the lounge rug, by the TV. */
-const LOUNGE: Pt[] = [
-  [16, 1.6],
-  [16, -1.5],
-  [14.8, 1.9],
-  [11.8, 2.4],
-  [11.8, -2.6],
-  [14.6, -1.3],
-];
 
 const TROT = 1.3;
 const RUN = 3.4;
@@ -26,7 +18,6 @@ const PET_MS = 2600;
 const rand = (a: number, b: number) => a + Math.random() * (b - a);
 const pick = <T>(xs: readonly T[]): T => xs[Math.floor(Math.random() * xs.length)];
 const dist = (a: Pt, b: Pt) => Math.hypot(a[0] - b[0], a[1] - b[1]);
-const toward = (from: Pt, to: Pt) => Math.atan2(to[0] - from[0], to[1] - from[1]);
 
 /** Needs input and nobody has answered yet. */
 export function callsForDog(w: WorkerInfo): boolean {
@@ -43,6 +34,8 @@ export interface DogEnv {
   send(dog: DogState): void;
   /** How many rows the floor's back office is built out, for getting round its desks too (see WING). */
   wing?(): number;
+  /** The map the building's on, for getting round it; without it, the office. */
+  plan?(): MapPlan;
 }
 
 type Leg = Omit<DogState, 'name' | 'coat' | 'breed' | 'elapsed'> & { start: number };
@@ -50,7 +43,8 @@ type Leg = Omit<DogState, 'name' | 'coat' | 'breed' | 'elapsed'> & { start: numb
 /**
  * A floor's dog. It naps under the desks of workers who are busy, trots after people for a while,
  * sniffs around and hangs out on the lounge rug. When a worker needs input it drops everything, runs
- * to that desk and barks (the browsers do the barking; see client/features/dog/world.ts). Its name is kept
+ * to that desk and barks (the browsers do the barking; see client/features/dog/world.ts). On a map of
+ * its own (the castle, say) it does the same about the hall: dog-ground.ts says where. Its name is kept
  * in the floor's .agent-office/dog.json; its coat and breed come from the floor's id (see dogDefaults).
  */
 export class Dog {
@@ -71,6 +65,12 @@ export class Dog {
   private waking = false;
   private lastPet = 0;
   private stopped = false;
+  private readonly office = officeGround(() => this.env.wing?.() ?? 0);
+  /** The map it's on, and where it goes about its day there. */
+  private plan?: MapPlan;
+  private ground: Ground = this.office;
+  /** Where the worker it's calling at was when it set off (see Ground.place). */
+  private callPlace = '';
 
   constructor(
     readonly floorId: string,
@@ -86,9 +86,32 @@ export class Dog {
     this.breed = saved.breed ?? d.breed;
     if (saved.coat !== undefined) this.coat = saved.coat;
     // Lying on the rug when the office opens, and up and about a few seconds later.
-    const spot = pick(LOUNGE);
-    this.leg = { path: [spot], speed: 0, act: 'lie', face: Math.PI / 2 + rand(-0.6, 0.6), start: Date.now() - 60_000 };
+    this.leg = this.settle();
     this.wake(rand(3000, 8000));
+  }
+
+  /** Lying down on the map the building's on, as if it had been there a while. */
+  private settle(): Leg {
+    this.plan = this.env.plan?.();
+    this.ground = !this.plan || this.plan.style === 'office' ? this.office : mapGround(this.plan);
+    const { at, face } = this.ground.home();
+    return { path: [at], speed: 0, act: 'lie', face: face + rand(-0.6, 0.6), start: Date.now() - 60_000 };
+  }
+
+  /**
+   * The building may be on another map now (or its own was edited): it's lying down somewhere there,
+   * whatever it was up to, and everyone's told. Call it once they've heard about the map, which is when
+   * their pages forget where the pet was (see client/features/dog).
+   */
+  mapChanged() {
+    if (this.stopped || this.env.plan?.() === this.plan) return;
+    this.mode = 'lounge';
+    this.exit = this.follow = undefined;
+    this.waking = false;
+    this.leg = this.settle();
+    this.send();
+    // Somebody still waiting is called at in their new place.
+    this.wake(this.nextCall() ? 300 : rand(3000, 8000));
   }
 
   view(): DogState {
@@ -126,6 +149,9 @@ export class Dog {
       this.waking = true;
       this.wake(rand(1500, 4000));
     }
+    // The line moved up, or it got into it: go along with it.
+    const at = this.mode === 'bark' ? this.env.workers().find((x) => x.id === this.leg.workerId) : undefined;
+    if (at && callsForDog(at) && this.placeOf(at) !== this.callPlace) this.wake(0);
   }
 
   onWorkerGone(workerId: string) {
@@ -135,7 +161,7 @@ export class Dog {
 
   /** Someone gave it a pat: it stops, turns to them and wags for everyone to see. */
   pet(by: PeerInfo): boolean {
-    if (by.floor !== this.floorId || by.y > 1) return false;
+    if (by.floor !== this.floorId || !this.ground.level(by.y, 1)) return false;
     const now = Date.now();
     if (now - this.lastPet < 400) return false;
     const at = this.here();
@@ -148,7 +174,7 @@ export class Dog {
       // Back to the worker that needs someone; otherwise tag along with whoever petted it for a bit.
       if (this.nextCall()) return this.think();
       const p = this.env.people().find((q) => q.id === by.id);
-      if (p && p.y < 0.5 && Math.random() < 0.7) return this.startFollow(p.id, rand(10_000, 20_000));
+      if (p && p.y < 0.5 && this.ground.level(p.y, 0.5) && Math.random() < 0.7) return this.startFollow(p.id, rand(10_000, 20_000));
       this.think();
     });
     return true;
@@ -230,12 +256,12 @@ export class Dog {
     const pts: Pt[] = [from];
     let start = from;
     // Still under the desk (or on its way in), not just somewhere on the way there.
-    if (this.exit && !walkable(from[0], from[1], this.wing)) {
+    if (this.exit && !this.ground.nav().walkable(from[0], from[1])) {
       pts.push(this.exit);
       start = this.exit;
     }
     this.exit = undefined;
-    pts.push(...route(start, to, this.wing).slice(1));
+    pts.push(...this.ground.nav().route(start, to).slice(1));
     if (last) pts.push(last);
     this.go(pts, speed, act, extra);
     return legSeconds(this.leg) * 1000;
@@ -260,9 +286,9 @@ export class Dog {
     return best;
   }
 
-  /** How far the floor's back office is built out. */
-  private get wing(): number {
-    return this.env.wing?.() ?? 0;
+  /** Where a worker waiting on someone is: in its seat, or up in the line. */
+  private placeOf(w: WorkerInfo): string {
+    return this.ground.place(w, () => this.env.workers());
   }
 
   /** Picks what to do next. */
@@ -273,7 +299,7 @@ export class Dog {
     if (call) return this.barkAt(call);
     // Only at a desk or a bean bag: a board agent's kiosk has nothing to curl up under.
     const busy = this.env.workers().filter((w) => w.status === 'working' && DESK_BY_ID.has(w.deskId) && !DESK_BY_ID.get(w.deskId)?.station);
-    const people = this.env.people().filter((p) => p.y < 0.5);
+    const people = this.env.people().filter((p) => p.y < 0.5 && this.ground.level(p.y, 0.5));
     const was = this.mode;
     const options: [number, () => void][] = [
       [was === 'lounge' ? 1 : 2.5, () => this.lounge()],
@@ -292,9 +318,10 @@ export class Dog {
   private lounge() {
     this.mode = 'lounge';
     const at = this.here();
-    const spot = pick(LOUNGE.filter((p) => dist(p, at) > 1));
-    // Settles down facing the TV, more or less.
-    const ms = this.walkTo(spot, TROT, 'lie', { face: Math.PI / 2 + rand(-0.7, 0.7) });
+    const { rests } = this.ground;
+    const away = rests.filter((r) => dist(r.at, at) > 1);
+    const spot = pick(away.length ? away : rests);
+    const ms = this.walkTo(spot.at, TROT, 'lie', { face: spot.face + rand(-0.7, 0.7) });
     this.wake(ms + rand(20_000, 45_000));
   }
 
@@ -302,9 +329,11 @@ export class Dog {
     this.mode = 'wander';
     const at = this.here();
     let spot: Pt = at;
+    const { bounds } = this.ground;
+    const nav = this.ground.nav();
     for (let i = 0; i < 30; i++) {
-      const p: Pt = [rand(FLOOR.minX + 1, FLOOR.maxX - 1), rand(FLOOR.minZ + 1, FLOOR.maxZ - 1)];
-      if (walkable(p[0], p[1], this.wing) && dist(p, at) > 4) {
+      const p: Pt = [rand(bounds.minX + 1, bounds.maxX - 1), rand(bounds.minZ + 1, bounds.maxZ - 1)];
+      if (nav.walkable(p[0], p[1]) && dist(p, at) > 4) {
         spot = p;
         break;
       }
@@ -313,18 +342,13 @@ export class Dog {
     this.wake(ms + rand(4000, 9000));
   }
 
-  /** Curls up under a busy worker's desk, at its feet. */
+  /** Curls up under a busy worker's desk, at its feet, or behind its bench on a map with long tables. */
   private nap(w: WorkerInfo) {
-    const desk = DESK_BY_ID.get(w.deskId)!;
+    const desk = this.ground.seat(w.deskId)!;
     this.mode = 'nap';
-    let side = this.sideOf(desk);
-    // A bean bag has no desk to get under, so it curls up beside it, on whichever side has room.
-    if (desk.beanbag && !walkable(...deskPoint(desk, side * 1.05, 0.1), this.wing)) side = -side;
-    const approach = desk.beanbag ? deskPoint(desk, side * 1.3, 1.2) : deskPoint(desk, side * 0.8, 1.3);
-    const under = desk.beanbag ? deskPoint(desk, side * 1.05, 0.1) : deskPoint(desk, side * 0.45, 0.15);
-    // Head out toward the chair.
-    const ms = this.walkTo(approach, TROT, 'nap', { workerId: w.id, face: desk.rotY }, under);
-    this.exit = approach;
+    const { at, face, under } = this.ground.nap(desk, this.sideOf(desk));
+    const ms = this.walkTo(at, TROT, 'nap', { workerId: w.id, face }, under);
+    if (under) this.exit = at;
     this.wake(ms + rand(30_000, 70_000));
   }
 
@@ -338,13 +362,13 @@ export class Dog {
   private followStep() {
     const f = this.follow;
     const p = f && this.env.people().find((q) => q.id === f.id);
-    // Gone upstairs: it doesn't do stairs.
-    if (!f || !p || Date.now() > f.until || p.y > 1.5) {
+    // Gone upstairs (or down to the dungeon): it doesn't do stairs.
+    if (!f || !p || Date.now() > f.until || !this.ground.level(p.y, 1.5)) {
       this.follow = undefined;
       return this.think();
     }
     const person: Pt = [p.x, p.z];
-    const behind = nearestWalkable([p.x - Math.sin(p.rotY) * 1.1, p.z - Math.cos(p.rotY) * 1.1], this.wing);
+    const behind = this.ground.nav().nearestWalkable([p.x - Math.sin(p.rotY) * 1.1, p.z - Math.cos(p.rotY) * 1.1]);
     const end = this.leg.path[this.leg.path.length - 1];
     const along = this.leg.act === 'sit' && this.leg.following === p.id;
     // Someone standing still who just turns around doesn't need it circling round behind them.
@@ -357,17 +381,17 @@ export class Dog {
     this.wake(900, () => this.followStep());
   }
 
-  /** Runs to the desk of a worker that needs input, and barks at it. */
+  /** Runs to a worker that needs input, at its desk or in the line, and barks at it. */
   private barkAt(w: WorkerInfo) {
-    const desk = DESK_BY_ID.get(w.deskId)!;
-    const already = this.mode === 'bark' && this.leg.workerId === w.id;
+    const desk = this.ground.seat(w.deskId)!;
+    const place = this.placeOf(w);
+    const already = this.mode === 'bark' && this.leg.workerId === w.id && this.callPlace === place;
     this.mode = 'bark';
     this.follow = undefined;
     if (!already) {
-      const side = this.sideOf(desk);
-      // At a board agent, out in front of its kiosk, looking up at the agent behind it.
-      const spot = desk.station ? deskPoint(desk, side * 0.6, -1.1) : deskPoint(desk, side * 0.75, 1.45);
-      this.walkTo(spot, RUN, 'bark', { workerId: w.id, face: toward(spot, deskPoint(desk, 0, desk.station ? KIOSK.stand : 0.9)) });
+      this.callPlace = place;
+      const { at, face } = this.ground.call(desk, this.sideOf(desk), place, this.here());
+      this.walkTo(at, RUN, 'bark', { workerId: w.id, face });
     }
     // Checks now and then that it's still the one to bark at.
     this.wake(5000);

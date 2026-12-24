@@ -4,6 +4,7 @@ import path from 'node:path';
 import type { ChangesState, FloorInfo, PeerInfo, ProjectInfo, ServerMsg, WorkerInfo } from '../shared/protocol.js';
 import { isBusy } from '../shared/status.js';
 import { DESK_BY_ID } from '../shared/layout.js';
+import type { MapPlan } from '../shared/maps/index.js';
 import type { FloorDef } from './building.js';
 import { excludeFromGit } from './config.js';
 import { agentProviders, configuredProvider } from './agents.js';
@@ -72,6 +73,8 @@ export interface FloorContext {
   lent(floor: Floor): boolean;
   /** Whether the building's map locks up workers sent home (see MapPlan.sendHome), instead of letting them go. */
   locksUp(): boolean;
+  /** The building's map: where everything is on it, for the pet to get about. */
+  map(): MapPlan;
 }
 
 /** The open pull request on a floor's board whose head is `branch`. */
@@ -166,6 +169,7 @@ export class Floor {
       people: () => ctx.peers(this),
       send: (dog) => ctx.emit(this, { t: 'dog', dog }),
       wing: () => this.plan.wing,
+      plan: () => ctx.map(),
     });
 
     this.workers = new WorkerManager(
