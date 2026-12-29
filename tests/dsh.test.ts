@@ -5,9 +5,10 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { removeDir, writeFake } from './fakebin.js';
 import {
   DshRenderer,
   DshSession,
@@ -199,8 +200,8 @@ function fixture(): Fixture {
   const answers = path.join(root, 'answers.jsonl');
   mkdirSync(data, { recursive: true });
   writeFileSync(agent, fakeAgent);
-  writeFileSync(dsh, `#!/bin/sh\nexec ${JSON.stringify(process.execPath)} ${JSON.stringify(agent)} "$@"\n`, { mode: 0o700 });
-  chmodSync(dsh, 0o700);
+  // In node rather than `exec node` from sh, so the office's process is the agent itself on Windows too.
+  writeFake(dsh, `#!/usr/bin/env node\nimport(require('node:url').pathToFileURL(${JSON.stringify(agent)}).href);\n`, 0o700);
   writeFileSync(log, '');
   writeFileSync(answers, '');
   return {
@@ -212,7 +213,7 @@ function fixture(): Fixture {
     sessions,
     answers,
     close() {
-      rmSync(root, { recursive: true, force: true });
+      removeDir(root);
     },
   };
 }
@@ -490,7 +491,8 @@ test('the patch keeps the floor DSH sessions under the office, and argv puts the
   const patch = writeDshPatch(f.data);
   const body = readFileSync(patch, 'utf8');
   assert.match(body, /session-persistence-jsonl/);
-  assert.ok(body.includes(dshSessionsRoot(f.data)));
+  // Quoted, as the patch has it: a Windows path's backslashes are escaped there.
+  assert.ok(body.includes(JSON.stringify(dshSessionsRoot(f.data))));
   assert.deepEqual(dshArgs({ profile: 'acp', patches: [patch], extra: ['--model', 'x'] }), ['--model', 'x', '--profile', 'acp', '--patch', patch]);
   assert.deepEqual(dshArgs({ profile: 'acp' }), ['--profile', 'acp']);
 });
@@ -819,7 +821,7 @@ test('the office hires a DSH worker over ACP, and its desk shows the work', asyn
 
   // The patch keeps this floor's sessions in the office's own directory.
   const patch = readFileSync(path.join(f.data, 'dsh-patch.yml'), 'utf8');
-  assert.ok(patch.includes(dshSessionsRoot(f.data)));
+  assert.ok(patch.includes(JSON.stringify(dshSessionsRoot(f.data))));
 
   // Answering the permission from the terminal finishes the turn at the desk.
   mgr.write(id, '1\r', 'tester');

@@ -213,7 +213,12 @@ export class PtyHost {
 
   /** A new terminal: in the host when there is one, else in-process. Throws if it can't start. */
   spawn(opts: SpawnOpts): Pty {
-    if (!this.sock) return pty.spawn(opts.file, opts.args, { name: 'xterm-256color', cols: opts.cols, rows: opts.rows, cwd: opts.cwd, env: opts.env });
+    if (!this.sock) {
+      const p = pty.spawn(opts.file, opts.args, { name: 'xterm-256color', cols: opts.cols, rows: opts.rows, cwd: opts.cwd, env: opts.env });
+      // On Windows node-pty keeps the terminal's worker thread and pipe after its process exits, until it's killed.
+      if (process.platform === 'win32') p.onExit(() => setImmediate(() => { try { p.kill(); } catch { /* gone */ } }));
+      return p;
+    }
     const id = randomBytes(8).toString('hex');
     const p = new RemotePty(id, (m) => this.send(m));
     this.ptys.set(id, p);

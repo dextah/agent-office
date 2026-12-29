@@ -1,9 +1,9 @@
-import { execFile, spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import * as pty from '@lydell/node-pty';
 import type { AccountRole, SignInKind, SignInState, SignInsState } from '../shared/protocol.js';
+import { argv, execResolved, launchable, spawnResolved } from './workers/process.js';
 
 /*
  * Everyone's own Claude and GitHub
@@ -382,7 +382,7 @@ export class SignIns {
     let p: pty.IPty;
     try {
       // Wide, so the link comes out on one line.
-      p = pty.spawn(this.claude, ['auth', 'login', '--claudeai'], { name: 'xterm-256color', cols: 4000, rows: 40, cwd: this.home(id), env });
+      p = pty.spawn(...argv(launchable(this.claude, ['auth', 'login', '--claudeai'], { pty: true })), { name: 'xterm-256color', cols: 4000, rows: 40, cwd: this.home(id), env });
     } catch (err) {
       return `Couldn't start Claude Code's sign-in: ${(err as Error).message}`;
     }
@@ -447,7 +447,7 @@ export class SignIns {
     const l = this.get(id);
     const env = { ...this.githubEnv(id), BROWSER: 'true', GH_BROWSER: 'true' };
     // Over pipes, gh prints the one-time code and the page, then waits for GitHub to say yes.
-    const p = spawn(this.gh, ['auth', 'login', '--hostname', 'github.com', '--git-protocol', 'https', '--web', '--insecure-storage', '--skip-ssh-key'], { cwd: this.home(id), env, stdio: ['pipe', 'pipe', 'pipe'] });
+    const p = spawnResolved(this.gh, ['auth', 'login', '--hostname', 'github.com', '--git-protocol', 'https', '--web', '--insecure-storage', '--skip-ssh-key'], { cwd: this.home(id), env, stdio: ['pipe', 'pipe', 'pipe'] });
     let out = '';
     const flow: Flow = { stop: () => p.kill() };
     const timer = setTimeout(flow.stop, FLOW_MS);
@@ -648,7 +648,7 @@ function lastWords(s: string): string {
 /** Runs a command to the end; never rejects. `last` is the last line it said on stderr (or stdout). */
 function run(cmd: string, args: string[], env: Record<string, string>, input?: string): Promise<{ code: number; out: string; last: string }> {
   return new Promise((resolve) => {
-    const p = execFile(cmd, args, { env, timeout: LOOK_TIMEOUT_MS, maxBuffer: 1024 * 1024, encoding: 'utf8' }, (err, stdout, stderr) => {
+    const p = execResolved(cmd, args, { env, timeout: LOOK_TIMEOUT_MS, maxBuffer: 1024 * 1024, encoding: 'utf8' }, (err, stdout, stderr) => {
       const e = err as { code?: number | string } | null;
       const code = !e ? 0 : typeof e.code === 'number' ? e.code : -1;
       const last = lastWords(stderr || (err && !stdout ? err.message : ''));

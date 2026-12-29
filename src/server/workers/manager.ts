@@ -22,7 +22,7 @@ import { childEnv } from './env.js';
 import { midTurn } from './lifecycle.js';
 import { restoreWorkers, saveWorkers } from './persist.js';
 import { WorkerPrs } from './pr.js';
-import { WIN, binScript, defaultShell, resolveCommand, shellRun, shq, writeOfficeCommands } from './process.js';
+import { WIN, binScript, defaultShell, launchable, resolveCommand, shellRun, shq, stop, writeOfficeCommands } from './process.js';
 import { CARRY_ON_PROMPT, WorkerTasks } from './tasks.js';
 import { flushScreens, fullScreens, newTerm, offlineBanner, screenText, type HeadlessTerminal } from './terminal.js';
 import type { HookEnv, OpenedPr, RepoSource, RunAs, Worker, WorkerContext, WorkerEvents, WorkerHandle } from './types.js';
@@ -381,9 +381,9 @@ export class WorkerManager {
     w.pty = undefined; // so the exit handler knows this worker is gone and stays quiet
     const session = w.dsh;
     w.dsh = undefined;
+    const gone = stop(proc); // its worktree can't go before it does, on Windows
     try {
       session?.close();
-      proc?.kill();
     } catch {
       // already gone
     }
@@ -394,7 +394,7 @@ export class WorkerManager {
     this.persist();
     // Still checking out: judged once its files are there. A checkout that failed has cleaned up after itself, and says how that went.
     const failed = w.checkout && (await w.checkout.then(() => undefined, (err: Error) => err.message));
-    return failed ? { note: failed } : this.worktrees.sendHome(w.info, cleanup, landed, landedRepos);
+    return failed ? { note: failed } : gone.then(() => this.worktrees.sendHome(w.info, cleanup, landed, landedRepos));
   }
 
   /**
@@ -619,7 +619,7 @@ export class WorkerManager {
       // A restart only takes this one down because it runs in-process: the next office carries on its turn.
       if (keep && midTurn(w)) w.interrupted = true;
       try {
-        w.pty?.kill();
+        void stop(w.pty); // on Windows, by force if it never printed (node-pty holds a kill back till then)
         if (w.pty && w.info.kind === 'agent') providerAdapter(w.info.provider)?.exited?.(this.handleOf(w), this.cwd(w.info)); // its exit won't be heard
       } catch {
         // ignore
@@ -699,9 +699,8 @@ export class WorkerManager {
     if (adapter?.transport === 'acp') {
       // No PTY and no argv for prompts or resume: the office owns an ACP connection instead, and
       // renders its updates into this same terminal (see dsh.ts).
-      const file = commandPath ?? shell;
-      const acpArgs = commandPath ? args : shellRun(['exec', command, ...args].map((a, i) => (i < 2 ? a : shq(a))).join(' '));
-      launchAcp(this.ctx, w, term, { file, args: acpArgs, cwd, env, resumeSessionId, prompt });
+      const acp = commandPath ? launchable(commandPath, args) : { file: shell, args: shellRun(['exec', command, ...args].map((a, i) => (i < 2 ? a : shq(a))).join(' ')) };
+      launchAcp(this.ctx, w, term, { ...acp, cwd, env, resumeSessionId, prompt });
       this.emitUpdate(w);
       this.persist();
       return;
@@ -715,7 +714,7 @@ export class WorkerManager {
       if (isShell) {
         proc = this.host.spawn({ file: shell, args, ...where });
       } else if (commandPath) {
-        proc = this.host.spawn({ file: commandPath, args, ...where });
+        proc = this.host.spawn({ ...launchable(commandPath, args, { pty: true }), ...where });
       } else {
         // Not found on PATH: let a login shell find it (nvm, asdf, ~/.local/bin ...).
         const line = ['exec', command, ...args].map((a, i) => (i < 2 ? a : shq(a))).join(' ');
@@ -794,7 +793,7 @@ export class WorkerManager {
       if (w.viewers.size) this.events.data(info.id, data, [...w.viewers.keys()]);
     });
     proc.onExit(({ exitCode, error, lost }) => {
-      if (w.pty === proc || !w.pty) adapter?.exited?.(this.handleOf(w), this.cwd(info)); // not for a run it has since replaced
+      if (!this.closing && (w.pty === proc || !w.pty)) adapter?.exited?.(this.handleOf(w), this.cwd(info)); // not for a run it has since replaced, nor once closing: shutdown did it, and a late Windows exit would undo the next office's
       if (w.pty !== proc || this.workers.get(info.id) !== w) return;
       w.pty = undefined;
       if (error) {

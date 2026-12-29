@@ -95,6 +95,8 @@ Every option is in [docs/configuration.md](docs/configuration.md). Choosing mode
 
 **Codex on Windows:** install and sign in to Codex on the machine running the office, then choose **Codex** when hiring (or start with `--agent codex`). Office hooks use PowerShell quoting on Windows. Open the worker's terminal and review/trust the generated commands in `/hooks`; until trusted, status tracking cannot start. After updating a source checkout, run `npm run build` and restart the office. Existing Codex processes keep their old hook commands: exit Codex with `/quit`, then press **R** at its desk, and review changed hooks again. See [Codex troubleshooting](docs/agents.md#codex-on-windows-and-hook-troubleshooting).
 
+**On Windows:** the office runs natively, no WSL or Docker needed. Agent CLIs installed with npm (`codex.cmd`, `opencode.cmd`…) are started as the script they run, so a prompt over several lines reaches them whole. Two things differ from macOS and Linux: a worker's terminal doesn't outlive an office restart (there's no terminal host on Windows yet), so after one each worker resumes its conversation instead of carrying on mid-turn; and a sent-home worker's worktree is deleted once its process has exited, since Windows won't delete a folder a process still works in. A clone under way does carry on through a restart. Checkouts of this repository are LF whatever `core.autocrlf` says (see `.gitattributes`).
+
 To run it from a clone instead:
 
 ```bash

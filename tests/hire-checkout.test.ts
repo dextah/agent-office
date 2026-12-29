@@ -4,6 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { removeDir } from './fakebin.js';
 import { Ledger } from '../src/server/usage.js';
 import { WorkerManager, type WorkerEvents } from '../src/server/workers.js';
 import { worktreeIndex } from '../src/server/worktrees.js';
@@ -25,14 +26,16 @@ function fixture(t: { after(fn: () => void): void }) {
   git(root, 'commit', '-qm', 'init');
   const log = path.join(root, 'typed.log');
   const script = path.join(root, 'agent.mjs');
-  writeFileSync(script, `import { appendFileSync } from 'node:fs'; process.stdin.on('data', (d) => appendFileSync(${JSON.stringify(log)}, d)); setInterval(() => {}, 1000);`);
+  // It says something as it starts, as every agent does: on Windows, node-pty holds back what's typed
+  // into a ConPTY until the process in it has printed.
+  writeFileSync(script, `import { appendFileSync } from 'node:fs'; process.stdout.write('ready\\r\\n'); process.stdin.on('data', (d) => appendFileSync(${JSON.stringify(log)}, d)); setInterval(() => {}, 1000);`);
   const data = path.join(root, '.agent-office');
   mkdirSync(data, { recursive: true });
   const events: WorkerEvents = { update() {}, remove() {}, data() {}, screen() {}, toast() {} };
   const made: WorkerManager[] = [];
   t.after(() => {
     for (const m of made) m.shutdown();
-    rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    removeDir(root);
   });
   return {
     root,
