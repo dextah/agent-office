@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { accessSync, appendFileSync, chmodSync, constants, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { accessSync, appendFileSync, constants, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -10,6 +10,7 @@ import { Worktrees, worktreeIndex } from '../src/server/worktrees.js';
 import type { AgentProvider, WorkerInfo } from '../src/shared/protocol.js';
 import type { PromptSource } from '../src/server/prompts.js';
 import { PROMPTS } from '../src/shared/prompts.js';
+import { WIN, removeDir, runOfficeCommand, writeFake } from './fakebin.js';
 
 type Invocation = {
   kind: string;
@@ -144,19 +145,13 @@ function fixture(): Fixture {
   const cursor = path.join(bin, 'cursor-agent');
   mkdirSync(data, { recursive: true });
   mkdirSync(bin, { recursive: true });
-  writeFileSync(claude, fakeAgent, { mode: 0o700 });
-  writeFileSync(opencode, fakeAgent, { mode: 0o700 });
-  writeFileSync(custom, fakeAgent, { mode: 0o700 });
-  writeFileSync(codex, fakeAgent, { mode: 0o700 });
-  writeFileSync(grok, fakeAgent, { mode: 0o700 });
-  writeFileSync(muse, fakeAgent, { mode: 0o700 });
-  writeFileSync(cursor, fakeAgent, { mode: 0o700 });
-  chmodSync(claude, 0o700);
-  chmodSync(opencode, 0o700);
-  chmodSync(custom, 0o700);
-  chmodSync(grok, 0o700);
-  chmodSync(muse, 0o700);
-  chmodSync(cursor, 0o700);
+  writeFake(claude, fakeAgent, 0o700);
+  writeFake(opencode, fakeAgent, 0o700);
+  writeFake(custom, fakeAgent, 0o700);
+  writeFake(codex, fakeAgent, 0o700);
+  writeFake(grok, fakeAgent, 0o700);
+  writeFake(muse, fakeAgent, 0o700);
+  writeFake(cursor, fakeAgent, 0o700);
   writeFileSync(log, '');
   return {
     root,
@@ -174,7 +169,7 @@ function fixture(): Fixture {
       return readFileSync(log, 'utf8').split('\n').filter(Boolean).map((line) => JSON.parse(line) as Invocation);
     },
     close() {
-      rmSync(root, { recursive: true, force: true });
+      removeDir(root);
     },
   };
 }
@@ -1177,7 +1172,7 @@ test('the queue agent is launched without file-editing tools, and board agents g
 
   // The command is there, and runs the shipped script with the office's own node.
   accessSync(path.join(bin, 'office-queue'), constants.X_OK);
-  assert.match(execFileSync(path.join(bin, 'office-queue'), ['--help'], { encoding: 'utf8' }), /office-queue add --title/);
+  assert.match(runOfficeCommand(path.join(bin, 'office-queue'), ['--help']), /office-queue add --title/);
 
   const hired = workers.station('station-queue', 'Ada', 'Fix the typo in the README');
   assert.equal(typeof hired, 'object');
@@ -1227,7 +1222,7 @@ test("every Claude worker gets the office's MCP server, and office-workers on it
 
   const bin = path.join(f.data, 'bin');
   accessSync(path.join(bin, 'office-workers'), constants.X_OK);
-  assert.match(execFileSync(path.join(bin, 'office-workers'), ['--help'], { encoding: 'utf8' }), /office-workers home --merged/);
+  assert.match(runOfficeCommand(path.join(bin, 'office-workers'), ['--help']), /office-workers home --merged/);
   // Claude Code's --mcp-config: the shipped script, run as an MCP server by the office's own node.
   const config = path.join(f.data, 'agent-office-mcp.json');
   const server = JSON.parse(readFileSync(config, 'utf8')).mcpServers['agent-office'];
@@ -1449,7 +1444,8 @@ test('a restart that takes a mid-turn worker down resumes it with continue; a fi
   assert.equal(promptOf(of('finished')), undefined);
 });
 
-test('a worker whose terminal outlives the office is picked back up mid-turn, not relaunched or told to continue', async (t) => {
+// Windows has no terminal host yet (see PtyHost.connect): its terminals run in-process.
+test('a worker whose terminal outlives the office is picked back up mid-turn, not relaunched or told to continue', { skip: WIN && 'no terminal host on Windows yet' }, async (t) => {
   const f = carryOnFixture(t);
   const before = manager(f, f.claude, []);
   await before.start();
@@ -1531,7 +1527,7 @@ test('a worktree worker that makes its own branch is followed there: O finds the
   git(f.root, 'add', 'a.txt');
   git(f.root, 'commit', '-qm', 'init');
   // GitHub has one open pull request, from the branch the worker is about to make.
-  writeFileSync(path.join(path.dirname(f.claude), 'gh'), `#!/bin/sh\ncase "$*" in *"--head fix-x "*) echo '[{"number":242,"url":"https://github.com/o/r/pull/242"}]';; *) echo '[]';; esac\n`, { mode: 0o700 });
+  writeFake(path.join(path.dirname(f.claude), 'gh'), `#!/bin/sh\ncase "$*" in *"--head fix-x "*) echo '[{"number":242,"url":"https://github.com/o/r/pull/242"}]';; *) echo '[]';; esac\n`, 0o700);
   const updates: WorkerInfo[] = [];
   const workers = manager(f, f.claude, updates);
   t.after(() => workers.shutdown());

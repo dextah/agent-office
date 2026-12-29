@@ -1,3 +1,25 @@
-# The deploy scripts run under bash, and provision.sh is piped to a Linux server: CRLF breaks both
-# (Git for Windows checks text files out with CRLF by default).
-*.sh text eol=lf
+# Check every text file out with LF, on every platform. Git for Windows checks text out with CRLF by
+# default (core.autocrlf=true), which breaks the deploy scripts under bash, provision.sh piped to a
+# Linux server, and every test that reads source with a line-anchored regex or splits on '\n'.
+* text=auto eol=lf
+
+# Windows scripts stay CRLF, the way cmd and Windows PowerShell 5.1 expect them.
+*.cmd text eol=crlf
+*.bat text eol=crlf
+
+# Binary assets: never touch their bytes.
+*.glb binary
+*.gltf binary
+*.blend binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.gif binary
+*.ico binary
+*.mp3 binary
+*.ogg binary
+*.wav binary
+*.woff binary
+*.woff2 binary
+*.ttf binary

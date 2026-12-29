@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { removeDir, writeFake } from './fakebin.js';
 import { Building, type FloorDef } from '../src/server/building.js';
 import { parseProgress, whyCloneFailed } from '../src/server/clone.js';
 
@@ -42,14 +43,13 @@ function office(t: { after(fn: () => void): void }) {
         // gone
       }
     }
-    rmSync(root, { recursive: true, force: true });
+    removeDir(root);
   });
   const dataDir = path.join(root, '.agent-office');
   mkdirSync(dataDir);
   const bin = path.join(root, 'bin');
   mkdirSync(bin);
-  writeFileSync(path.join(bin, 'gh'), FAKE_GH);
-  chmodSync(path.join(bin, 'gh'), 0o755);
+  writeFake(path.join(bin, 'gh'), FAKE_GH);
   const repos = path.join(root, 'github');
   // acme/game on "GitHub", with a commit.
   const work = path.join(root, 'work');

@@ -1,9 +1,10 @@
 // A worker whose process died before it got going still gets its task when it's woken.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { removeDir, writeFake } from './fakebin.js';
 import { Ledger } from '../src/server/usage.js';
 import { WorkerManager } from '../src/server/workers.js';
 
@@ -14,8 +15,7 @@ function office(t: { after(fn: () => void): void }, name = 'claude') {
   const root = mkdtempSync(path.join(tmpdir(), 'ao-resume-task-'));
   const log = path.join(root, 'runs.jsonl');
   const agent = path.join(root, name);
-  writeFileSync(agent, `#!/usr/bin/env node\nif (!process.argv.includes('--output-format')) require('fs').appendFileSync(${JSON.stringify(log)}, JSON.stringify({ args: process.argv.slice(2), token: process.env.AGENT_OFFICE_HOOK_TOKEN }) + '\\n');\nsetTimeout(() => {}, 150);\n`);
-  chmodSync(agent, 0o755);
+  writeFake(agent, `#!/usr/bin/env node\nif (!process.argv.includes('--output-format')) process.stdout.write('ready\\r\\n');\nif (!process.argv.includes('--output-format')) require('fs').appendFileSync(${JSON.stringify(log)}, JSON.stringify({ args: process.argv.slice(2), token: process.env.AGENT_OFFICE_HOOK_TOKEN }) + '\\n');\nsetTimeout(() => {}, 150);\n`);
   const data = path.join(root, 'data');
   mkdirSync(data);
   const open = () => {
@@ -26,7 +26,7 @@ function office(t: { after(fn: () => void): void }, name = 'claude') {
   const managers: WorkerManager[] = [];
   t.after(() => {
     for (const w of managers) w.shutdown();
-    rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    removeDir(root);
   });
   const runs = () => (existsSync(log) ? readFileSync(log, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l) as { args: string[]; token: string }) : []);
   /** Waits for run `n` to have started, and for the worker to be down after it. */

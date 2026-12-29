@@ -2,9 +2,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { WIN, removeDir, writeFake } from './fakebin.js';
 import { Ledger } from '../src/server/usage.js';
 import { WorkerManager } from '../src/server/workers.js';
 
@@ -15,13 +16,13 @@ setTimeout(() => {}, 5000);
 `;
 
 for (const keep of [false, true]) {
-  test(`${keep ? 'a restart' : 'closing for good'} refuses new and resumed workers, and one whose worktree was being rebuilt isn't started after it`, async (t) => {
+  test(`${keep ? 'a restart' : 'closing for good'} refuses new and resumed workers, and one whose worktree was being rebuilt isn't started after it`, { skip: WIN && "Windows won't delete a worktree its worker is running in, so it can't go behind the office's back" }, async (t) => {
     const root = mkdtempSync(path.join(tmpdir(), 'agent-office-shutdown-'));
     const data = path.join(root, 'data');
     const command = path.join(root, 'office-test-agent');
     const log = path.join(root, 'starts.log');
     mkdirSync(data);
-    writeFileSync(command, agent, { mode: 0o755 });
+    writeFake(command, agent);
     const git = (...args: string[]) => execFileSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', ...args], { cwd: root });
     git('init', '-q', '-b', 'main');
     git('commit', '-qm', 'init', '--allow-empty');
@@ -35,7 +36,7 @@ for (const keep of [false, true]) {
     t.after(() => {
       workers.shutdown();
       delete process.env.SHUTDOWN_TEST_LOG;
-      rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+      removeDir(root);
     });
     const worker = workers.spawn('desk-1', 'test', 'a task', true);
     if (typeof worker === 'string') throw new Error(worker);

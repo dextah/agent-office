@@ -21,7 +21,8 @@ if [ ! -f package-lock.json ]; then
 fi
 `;
 
-test('install.sh installs a release whose lockfile is npm-shrinkwrap.json with an npm that reads only package-lock.json (#278)', (t) => {
+// install.sh is the macOS and Linux installer (Windows has install.ps1), and its fake npm is a sh script.
+test('install.sh installs a release whose lockfile is npm-shrinkwrap.json with an npm that reads only package-lock.json (#278)', { skip: process.platform === 'win32' && 'install.sh is for macOS and Linux' }, (t) => {
   const root = mkdtempSync(path.join(tmpdir(), 'agent-office-install-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
 

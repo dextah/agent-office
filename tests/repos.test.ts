@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { removeDir, writeFake } from './fakebin.js';
 import { Changes } from '../src/server/changes.js';
 import { excludeFromGit } from '../src/server/config.js';
 import { landedWorkers } from '../src/server/leave-on-merge.js';
@@ -45,6 +46,8 @@ const { execFileSync } = require('node:child_process');
 let top = null;
 try { top = execFileSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch {}
 fs.appendFileSync(process.env.FAKE_AGENT_LOG, JSON.stringify({ cwd: process.cwd(), ceiling: process.env.GIT_CEILING_DIRECTORIES, top }) + '\\n');
+// Up, as every agent says (on Windows node-pty holds back input and a kill until it has).
+process.stdout.write('ready\\r\\n');
 setInterval(() => {}, 1000);
 `;
 
@@ -89,10 +92,10 @@ function fixture(t: { after(fn: () => void): void }): Fixture {
   const bin = path.join(root, 'bin');
   mkdirSync(bin);
   const agent = path.join(bin, 'fake-agent');
-  writeFileSync(agent, fakeAgent, { mode: 0o755 });
-  writeFileSync(path.join(bin, 'gh'), fakeGh, { mode: 0o755 });
+  writeFake(agent, fakeAgent);
+  writeFake(path.join(bin, 'gh'), fakeGh);
   // The task namer asks `claude -p`: not the real one.
-  writeFileSync(path.join(bin, 'claude'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+  writeFake(path.join(bin, 'claude'), '#!/bin/sh\nexit 0\n');
   const log = path.join(root, 'starts.jsonl');
   writeFileSync(log, '');
   const ghState = path.join(root, 'gh.json');
@@ -105,7 +108,7 @@ function fixture(t: { after(fn: () => void): void }): Fixture {
       if (v === undefined) delete process.env[k];
       else process.env[k] = v;
     }
-    rmSync(root, { recursive: true, force: true });
+    removeDir(root);
   });
   return {
     root,

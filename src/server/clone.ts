@@ -1,7 +1,8 @@
-import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
+import { execFileSync, spawn, type ChildProcess, type ExecFileSyncOptionsWithStringEncoding } from 'node:child_process';
 import { closeSync, fstatSync, openSync, readSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import type { CloneProgress } from '../shared/protocol.js';
+import { command, killTree } from './workers/process.js';
 
 // One `gh repo clone`, run so the office can see how it's getting on. git's progress goes to a log
 // file, which the office reads every second: that says how far along it is, and a log that stops
@@ -10,7 +11,11 @@ import type { CloneProgress } from '../shared/protocol.js';
 // terminal the office was started in. Writing to a file (not a pipe) and being its own process
 // group lets it outlive an office restart, for the next office to pick up (see CloneRun.adopt).
 
-/** Signals go to the whole clone (gh, git, ssh, index-pack) as a process group, except on Windows. */
+/**
+ * Signals go to the whole clone (gh, git, ssh, index-pack) as a process group, except on Windows,
+ * which has none: there the clone is ended as a process tree (see killTree), and it's detached only to
+ * break away from the office's job object, which would take it down when the office exits.
+ */
 const GROUPS = process.platform !== 'win32';
 /** How long git can go without a word before the clone is given up on as stuck. */
 export const STALL_MS = 3 * 60_000;
@@ -109,9 +114,11 @@ export class CloneRun {
     return new Promise((resolve) => {
       let child: ChildProcess;
       try {
-        child = spawn('gh', ['repo', 'clone', repo, dest, '--', '--progress'], {
+        const gh = command('gh', ['repo', 'clone', repo, dest, '--', '--progress']);
+        child = spawn(gh.file, gh.args, {
+          windowsVerbatimArguments: gh.windowsVerbatimArguments,
           cwd: path.dirname(dest),
-          detached: GROUPS,
+          detached: true,
           stdio: ['ignore', fd, fd],
           windowsHide: true,
           // No prompts: nobody would see them. What would have asked says so and fails instead.
@@ -134,7 +141,7 @@ export class CloneRun {
    * being written, so it goes on like any other. Undefined if that process is gone (or isn't a clone).
    */
   static adopt(pid: number, log: string, opts: CloneRunOptions = {}): CloneRun | undefined {
-    if (!GROUPS || !alive(pid) || !isClone(pid)) return undefined;
+    if (!alive(pid) || !isClone(pid)) return undefined;
     return new CloneRun(pid, log, undefined, opts);
   }
 
@@ -160,8 +167,10 @@ export class CloneRun {
     // An adopted clone's pid was only checked when it was picked up: make sure it hasn't been handed
     // to something else since, so a stall or a Stop never signals a stranger's process group.
     if (!this.child && !(alive(this.pid) && isClone(this.pid))) return;
+    // gh, and the git and index-pack under it, go together as a tree; there's no gentler signal to send first.
+    if (!GROUPS) return killTree(this.pid);
     try {
-      process.kill(GROUPS ? -this.pid : this.pid, sig);
+      process.kill(-this.pid, sig);
     } catch {
       // gone already
     }
@@ -244,8 +253,17 @@ function alive(pid: number): boolean {
 /** The process is a `gh repo clone` (the pid wasn't handed to something else since). */
 function isClone(pid: number): boolean {
   try {
-    return /\brepo clone\b/.test(execFileSync('ps', ['-o', 'command=', '-p', String(pid)], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 5000 }));
+    return /\brepo clone\b/.test(commandLine(pid));
   } catch {
     return false;
   }
 }
+
+/** A process's command line: from ps, or on Windows (which has no ps) from its Win32_Process. */
+function commandLine(pid: number): string {
+  const opts: ExecFileSyncOptionsWithStringEncoding = { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 10_000, windowsHide: true };
+  if (GROUPS) return execFileSync('ps', ['-o', 'command=', '-p', String(pid)], opts);
+  const query = `(Get-CimInstance Win32_Process -Filter 'ProcessId=${Math.trunc(pid)}').CommandLine`;
+  return execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', query], opts);
+}
+

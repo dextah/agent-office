@@ -3,9 +3,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { WIN, removeDir, writeFake } from './fakebin.js';
 import { Building, type FloorDef } from '../src/server/building.js';
 import { GitHub } from '../src/server/github.js';
 import { SignIns, type GhAs } from '../src/server/signins.js';
@@ -32,14 +33,13 @@ esac
 
 function office(t: { after(fn: () => void): void }) {
   const root = mkdtempSync(path.join(tmpdir(), 'agent-office-own-github-'));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
+  t.after(() => removeDir(root));
   const dataDir = path.join(root, '.agent-office');
   const bin = path.join(root, 'bin');
   const github = path.join(root, 'github');
   const work = path.join(root, 'work');
   for (const d of [dataDir, bin, github]) mkdirSync(d);
-  writeFileSync(path.join(bin, 'gh'), FAKE_GH);
-  chmodSync(path.join(bin, 'gh'), 0o755);
+  writeFake(path.join(bin, 'gh'), FAKE_GH);
   execFileSync('git', ['init', '-q', work]);
   execFileSync('git', ['-C', work, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '--allow-empty', '-m', 'first']);
   for (const r of ['office/tools', 'ada/game', 'bob/site']) execFileSync('git', ['clone', '-q', '--bare', work, path.join(github, `${r}.git`)]);
@@ -117,7 +117,8 @@ test('a floor is fetched with its owner’s git sign-in', async (t) => {
   // Only the owner's git config knows how to reach the repository.
   git('-C', checkout, 'remote', 'set-url', 'origin', 'https://github.invalid/ada/game.git');
   const config = path.join(dataDir, 'gitconfig');
-  writeFileSync(config, `[url "${work}"]\n\tinsteadOf = https://github.invalid/ada/game.git\n`);
+  // Forward slashes: in a quoted gitconfig value a backslash (all through a Windows path) is an escape.
+  writeFileSync(config, `[url "${work.split(path.sep).join('/')}"]\n\tinsteadOf = https://github.invalid/ada/game.git\n`);
 
   const ada: GhAs = { key: 'ada-account', env: { ...(process.env as Record<string, string>), GIT_CONFIG_GLOBAL: config } };
   await new Worktrees(checkout, () => ada).fetch();
@@ -164,7 +165,8 @@ test('GitHub not answering doesn’t sign anyone out; a sign-in that stopped wor
   const gh = path.join(dataDir, '..', 'bin', 'gh');
   const answers = (sh: string) => writeFileSync(gh, `#!/bin/sh\n${sh}\n`);
   let role: 'member' | undefined = 'member';
-  const signins = new SignIns(dataDir, null, gh, () => ({ ...(process.env as Record<string, string>) }), () => role, () => {});
+  // The office hands SignIns gh as resolveCommand found it: on Windows, the fake's .cmd.
+  const signins = new SignIns(dataDir, null, WIN ? `${gh}.cmd` : gh, () => ({ ...(process.env as Record<string, string>) }), () => role, () => {});
   const key = () => {
     const as = signins.ghAs(id);
     return typeof as === 'object' ? as.key : as;

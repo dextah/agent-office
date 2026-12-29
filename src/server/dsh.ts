@@ -13,6 +13,7 @@ import { chmodSync, mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { commandAction, toolAction } from '../shared/actions.js';
 import type { AgentEffort, Usage, WorkerAction, WorkerStatus } from '../shared/protocol.js';
+import type { Launch } from './workers/process.js';
 
 export const DSH_PROFILE_DEFAULT = 'acp';
 /** Where a floor keeps the sessions the office lists and resumes (under its .agent-office dir). */
@@ -697,10 +698,8 @@ export function writeDshPatch(dataDir: string): string {
   return file;
 }
 
-export interface DshLaunch {
-  /** The executable to run: the configured `dsh`, or one a test points at a fake agent. */
-  file: string;
-  args: string[];
+/** The executable to run (`file`): the configured `dsh`, or one a test points at a fake agent. */
+export interface DshLaunch extends Launch {
   cwd: string;
   env: NodeJS.ProcessEnv;
   /** A model chosen for this worker, applied through `session/set_config_option`. */
@@ -766,6 +765,7 @@ export class DshSession {
     let child: ChildProcessWithoutNullStreams;
     try {
       child = spawn(this.launch.file, this.launch.args, {
+        windowsVerbatimArguments: this.launch.windowsVerbatimArguments,
         cwd: this.launch.cwd,
         env: this.launch.env,
         stdio: ['pipe', 'pipe', 'pipe'],
